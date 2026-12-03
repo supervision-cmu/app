@@ -27,6 +27,9 @@ function afficherEcran(idEcran) {
     bouton.classList.toggle('actif', bouton.id === ongletActif);
   });
 
+  // Le tableau de bord utilise toute la largeur sur un ordinateur
+  document.body.classList.toggle('vue-large', idEcran === 'ecran-tableau');
+
   window.scrollTo(0, 0);
 }
 
@@ -43,7 +46,7 @@ function ecranVisible() {
 function rafraichirEcranCourant() {
   var ecran = ecranVisible();
   if (ecran === 'ecran-liste') afficherListe();
-  if (ecran === 'ecran-tableau') afficherTableauDeBord();
+  if (ecran === 'ecran-tableau') rafraichirTableauDeBord();
   if (ecran === 'ecran-choix') afficherServices();
 }
 

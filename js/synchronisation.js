@@ -91,6 +91,11 @@ async function synchroniser(manuelle) {
 
       traiterResultatsEnvoi(reponse.resultats);
       integrerFichesDuServeur(reponse.fiches);
+      if (reponse.agent) {
+        // Périmètre à jour (établissements de l'agent, modifiables dans l'onglet Agents)
+        session.agent = reponse.agent;
+        ecrireLocal('session', session);
+      }
       if (reponse.config) {
         ecrireLocal('config', reponse.config);
         afficherMessage('Les formulaires ont été mis à jour.');

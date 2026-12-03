@@ -223,3 +223,46 @@ td.nombre, th.nombre { text-align: right; font-variant-numeric: tabular-nums; }
   background: #222; color: #fff; padding: 12px 18px; border-radius: 10px;
   max-width: 90%; z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
+
+/* ---------- Tableau de bord (version 1.1) ---------- */
+/* Sur ordinateur, le tableau de bord prend toute la largeur et range les cartes sur 2 colonnes */
+body.vue-large main { max-width: 1240px; }
+.grille-tableau { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+@media (min-width: 900px) { .grille-tableau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.source-tableau { margin-top: -4px; }
+
+/* Alertes : groupes repliables ; la couleur est toujours accompagnée d'un symbole et d'un mot */
+.groupe-alerte { border-left: 4px solid var(--couleur-attente); padding: 6px 0 6px 10px; margin-bottom: 8px; }
+.groupe-alerte.niveau-critique { border-left-color: var(--couleur-erreur); }
+.groupe-alerte.niveau-info { border-left-color: var(--couleur-texte-doux); }
+.groupe-alerte summary { cursor: pointer; font-weight: 600; }
+.groupe-alerte ul { margin: 6px 0 0; padding-left: 18px; }
+.groupe-alerte li { margin: 4px 0; font-size: 0.9rem; }
+.etiquette-niveau { font-size: 0.75rem; font-weight: 800; color: var(--couleur-attente); }
+.niveau-critique .etiquette-niveau { color: var(--couleur-erreur); }
+.niveau-info .etiquette-niveau { color: var(--couleur-texte-doux); }
+
+/* Tableaux du tableau de bord */
+table.matrice td, table.matrice th { padding: 6px 4px; }
+th.col-etroite { font-size: 0.72rem; font-weight: 600; max-width: 90px; vertical-align: bottom; }
+td.centre { text-align: center; font-weight: 700; }
+tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-bottom: 0; }
+
+/* ---------- Suivi des anomalies (version 1.2) ---------- */
+.carte-anomalies { border-top: 4px solid var(--couleur-principale); }
+.boutons-bascule { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.boutons-bascule button { border: 1px solid var(--couleur-bordure); background: var(--couleur-carte); color: var(--couleur-texte);
+  border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.boutons-bascule button.actif { background: var(--couleur-principale); border-color: var(--couleur-principale); color: #fff; }
+.boutons-bascule select { width: auto; margin: 0; padding: 8px; }
+.groupe-etab { border-top: 1px solid var(--couleur-bordure); padding: 8px 0; }
+.groupe-etab summary { cursor: pointer; font-weight: 700; }
+.liste-anomalies { list-style: none; margin: 6px 0 0; padding: 0; }
+.anomalie { border-left: 4px solid var(--couleur-attente); padding: 6px 0 6px 10px; margin: 6px 0; }
+.anomalie.niveau-critique { border-left-color: var(--couleur-erreur); }
+.anomalie.niveau-info { border-left-color: var(--couleur-texte-doux); }
+.etiquette-niveau.niveau-critique { color: var(--couleur-erreur); }
+.etiquette-niveau.niveau-info { color: var(--couleur-texte-doux); }
+.pastille-anomalies { display: block; font-size: 0.8rem; font-weight: 700; color: var(--couleur-attente); margin-top: 2px; }
+.pastille-anomalies.critique { color: var(--couleur-erreur); }
+.etiquette-recurrent { font-size: 0.72rem; font-weight: 800; color: var(--couleur-erreur); border: 1px solid currentColor; border-radius: 999px; padding: 1px 6px; }

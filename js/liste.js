@@ -9,6 +9,7 @@
 */
 
 // Filtres choisis par l'utilisateur (gardés quand on change d'écran)
+var filtreAuteur = 'moi';        // agent : 'moi' (mes fiches) ou 'perimetre' (tout mon établissement)
 var filtreRecherche = '';
 var filtreEtat = 'toutes';
 var filtreService = '';
@@ -22,12 +23,36 @@ function fichesVisibles() {
   });
 }
 
+/** L'agent a-t-il un établissement dans la colonne Etablissements de l'onglet Agents ? */
+function aUnPerimetre() {
+  return (agentConnecte().etablissements || []).length > 0;
+}
+
+/**
+ * PÉRIMÈTRE de l'agent : ses fiches + celles de son ÉTABLISSEMENT, tous services compris,
+ * même saisies par un collègue. Même règle que ficheDansPerimetre() côté serveur (3_API.gs).
+ * « strict » = true (tableau de bord) : seulement son établissement.
+ */
+function fichesDuPerimetre(strict) {
+  var agent = agentConnecte();
+  var etabs = agent.etablissements || [];
+  return toutesLesFiches().filter(function (f) {
+    if (f.statut === 'SUPPRIMEE') return false;
+    var etabOk = etabs.length === 0 || etabs.indexOf(f.etabCode) >= 0;
+    if (estSuperviseur()) return etabOk;
+    if (strict && aUnPerimetre()) return etabOk;
+    if (f.agentCode === agent.code) return true;
+    return aUnPerimetre() && etabOk;
+  });
+}
+
 function afficherListe() {
   var config = configuration();
 
   // 1. On applique les filtres
   var recherche = filtreRecherche.toLowerCase();
-  var fiches = fichesVisibles().filter(function (f) {
+  var source = (filtreAuteur === 'perimetre' && aUnPerimetre()) ? fichesDuPerimetre() : fichesVisibles();
+  var fiches = source.filter(function (f) {
     if (filtreEtat !== 'toutes' && f.etatEnvoi !== filtreEtat) return false;
     if (filtreService && f.serviceCode !== filtreService) return false;
     if (recherche) {
@@ -51,6 +76,11 @@ function afficherListe() {
   var html =
     '<h2>Fiches (' + fiches.length + ')</h2>' +
     '<div class="filtres">' +
+    (!estSuperviseur() && aUnPerimetre()
+      ? '<select onchange="filtreAuteur = this.value; afficherListe()">' +
+        '<option value="moi"' + (filtreAuteur === 'moi' ? ' selected' : '') + '>Mes fiches</option>' +
+        '<option value="perimetre"' + (filtreAuteur === 'perimetre' ? ' selected' : '') + '>Tout mon établissement</option></select>'
+      : '') +
     '  <input type="search" placeholder="Rechercher un établissement…" value="' + echapper(filtreRecherche) + '"' +
     '         oninput="filtreRecherche = this.value; afficherListe(); remettreLeCurseur(this)" id="champ-recherche">' +
     '  <select onchange="filtreService = this.value; afficherListe()">' + optionsServices + '</select>' +
@@ -66,13 +96,15 @@ function afficherListe() {
   }
   fiches.slice(0, 200).forEach(function (f) {
     var conformite = conformiteDeLaFiche(f);
+    var anomalies = (f.statut === 'VALIDEE') ? anomaliesDeLaFiche(f, config) : [];
     html +=
       '<div class="carte fiche-resume" onclick="ouvrirDetail(\'' + echapper(f.id) + '\')">' +
       '  <div class="infos">' +
       '    <strong>' + echapper(f.etabNom) + '</strong>' +
       '    <span class="petit">' + echapper(f.serviceNom) + ' · ' + dateLisible(f.dateVisite) +
-             (estSuperviseur() ? ' · ' + echapper(f.agentNom) : '') +
+             (f.agentCode !== agentConnecte().code ? ' · ' + echapper(f.agentNom) : '') +
              (conformite !== null ? ' · Conformité ' + conformite + '\u00a0%' : '') + '</span>' +
+             pastilleAnomalies(anomalies) +
       '  </div>' +
       etiquetteEtat(f) +
       '</div>';
@@ -92,6 +124,15 @@ function remettreLeCurseur(ancienChamp) {
   var champ = document.getElementById('champ-recherche');
   champ.focus();
   champ.setSelectionRange(champ.value.length, champ.value.length);
+}
+
+/** « ✖ 1 critique · 3 anomalies » sous une fiche (rien si aucune anomalie). */
+function pastilleAnomalies(anomalies) {
+  if (anomalies.length === 0) return '';
+  var critiques = anomalies.filter(function (a) { return a.niveau === 'CRITIQUE'; }).length;
+  return '<span class="pastille-anomalies' + (critiques ? ' critique' : '') + '">' +
+    (critiques ? '✖ ' + critiques + ' critique' + (critiques > 1 ? 's' : '') + ' · ' : '⚠ ') +
+    anomalies.length + ' anomalie' + (anomalies.length > 1 ? 's' : '') + '</span>';
 }
 
 /** Petite étiquette colorée indiquant l'état d'envoi (avec un symbole : pas seulement une couleur). */
@@ -136,13 +177,17 @@ function ouvrirDetail(id) {
     '</div>' +
     '<div class="carte">';
 
+  // Questions en anomalie dans cette fiche : { 'Q7': { niveau, message } }
+  var anomalies = {};
+  anomaliesDeLaFiche(f, configuration()).forEach(function (a) { anomalies[a.questionId] = a; });
+
   questionsDuService(f.serviceCode).forEach(function (q) {
     var r = f.reponses[q.id];
     if (!r) return; // question non répondue ou cachée
     html +=
       '<div class="ligne-reponse">' +
       '  <div class="q">' + echapper(q.libelle) + '</div>' +
-      '  <div class="r">' + echapper(texteReponse(q, r)) + ' ' + marqueConformite(q, r) + '</div>' +
+      '  <div class="r">' + echapper(texteReponse(q, r)) + ' ' + marqueConformite(q, r, anomalies[q.id]) + '</div>' +
       (r.commentaire ? '<div class="c">« ' + echapper(r.commentaire) + ' »</div>' : '') +
       '</div>';
   });
@@ -167,12 +212,15 @@ function texteReponse(q, r) {
   return texte;
 }
 
-/** « ✔ Conforme » / « ✖ Non conforme » pour les questions qui ont une réponse attendue. */
-function marqueConformite(q, r) {
-  if (!q.reponseAttendue || (r.valeur !== 'OUI' && r.valeur !== 'NON')) return '';
-  return r.valeur === q.reponseAttendue
-    ? '<span class="conforme petit">✔ Conforme</span>'
-    : '<span class="non-conforme petit">✖ Non conforme</span>';
+/** « ✖ Anomalie… » pour une question en anomalie, « ✔ Conforme » pour une réponse attendue. */
+function marqueConformite(q, r, anomalie) {
+  if (anomalie) {
+    var titre = anomalie.niveau === 'CRITIQUE' ? 'Anomalie critique' : 'Anomalie';
+    return '<span class="non-conforme petit">✖ ' + titre +
+      (anomalie.message !== q.libelle ? ' : ' + echapper(anomalie.message) : '') + '</span>';
+  }
+  if (q.reponseAttendue && r.valeur === q.reponseAttendue) return '<span class="conforme petit">✔ Conforme</span>';
+  return '';
 }
 
 /**

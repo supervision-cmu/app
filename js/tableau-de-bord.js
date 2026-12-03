@@ -1,127 +1,315 @@
 /*
   =====================================================================
-  ÉCRAN « TABLEAU DE BORD »
+  ÉCRAN « TABLEAU DE BORD » (affichage)
   =====================================================================
-  Tous les calculs sont faits sur le téléphone, à partir des fiches
-  qu'il contient. Le tableau de bord fonctionne donc HORS LIGNE.
-    - un agent voit les chiffres de ses propres fiches ;
-    - un superviseur voit les chiffres de toutes les fiches reçues.
+  Les CHIFFRES sont calculés par calculerTableauDeBord()
+  (fichier calcul-tableau-de-bord.js, identique côté serveur).
+  Ce fichier-ci se contente de les AFFICHER.
 
-  Les graphiques sont de simples <div> dont la largeur (ou la hauteur)
-  est proportionnelle à la valeur : aucune bibliothèque n'est nécessaire.
+  BUT PRINCIPAL : le SUIVI DES DYSFONCTIONNEMENTS (anomalies).
+    - un AGENT suit les anomalies de son périmètre (son établissement, tous services,
+      colonne Etablissements de l'onglet Agents) ;
+    - un SUPERVISEUR suit les anomalies de tous les centres.
 
-  Pour une analyse plus poussée (plusieurs mois, cartes...), utilisez
-  l'onglet « Réponses » du Google Sheet avec un tableau croisé dynamique
-  ou Looker Studio (gratuit). Voir le GUIDE.
+  D'où viennent les chiffres ?
+    - Avec Internet : le serveur calcule sur TOUTES les fiches que
+      l'utilisateur a le droit de voir (action « tableauDeBord »).
+      Le résultat est gardé sur le téléphone pour être revu hors ligne.
+    - Hors ligne : le dernier résultat du serveur, ou à défaut un calcul
+      sur les fiches présentes sur le téléphone.
+    - Mode démo : calcul sur les fiches du téléphone.
+
+  Rubriques affichées, dans l'ordre :
+    1. suivi des anomalies (ouvertes / résolues)   2. alertes de suivi (visites, synchros)
+    3. chiffres clés   4. utilisation de la CMU et prestations   5. conformité
+    6. équipements     7. par établissement   8. activité des agents (superviseurs)   9. évolution
   =====================================================================
 */
 
-// Filtres du tableau de bord
-var tdbPeriode = '30';     // '7', '30' ou 'tout'
-var tdbService = '';       // '' = tous les services
-var tdbEtablissement = ''; // '' = tous
-var tdbAgent = '';         // '' = tous (superviseur seulement)
+// Filtres choisis (gardés quand on change d'écran). '' = tous.
+var tdbFiltres = { jours: '30', service: '', etab: '', agent: '' };
+var tdbDernierResultat = null;   // dernier tableau affiché
+var tdbModeServeur = false;      // true si les chiffres viennent du serveur
+var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
+var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
+var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'INFO'
 
+/** Ouvre l'écran et lance le calcul (ou le chargement depuis le serveur). */
 function afficherTableauDeBord() {
-  var config = configuration();
-  var fiches = fichesDuTableauDeBord();
-
-  var html = '<h2>Tableau de bord</h2>' + htmlFiltres(config);
-
-  if (fiches.length === 0) {
-    html += '<p class="petit">Aucune fiche validée pour ces filtres.</p>';
-    document.getElementById('ecran-tableau').innerHTML = html;
-    afficherEcran('ecran-tableau');
-    return;
-  }
-
-  html += htmlIndicateurs(fiches);
-  html += htmlFichesParJour(fiches);
-  if (!tdbService) html += htmlConformiteParService(fiches, config);
-  html += htmlConformiteParQuestion(fiches, config);
-  html += htmlIndicateursChiffres(fiches, config);
-  html += htmlRepartitionDesChoix(fiches, config);
-  html += htmlParEtablissement(fiches);
-  html += '<button class="bouton" onclick="exporterCsv()">⬇ Exporter ces fiches (CSV / Excel)</button>';
-
-  document.getElementById('ecran-tableau').innerHTML = html;
   afficherEcran('ecran-tableau');
+  document.getElementById('ecran-tableau').innerHTML =
+    '<h2>Tableau de bord</h2>' + htmlFiltresTableau() +
+    '<div id="tdb-contenu"><p class="petit">Calcul en cours…</p></div>';
+
+  if (MODE_DEMO) {
+    calculerTableauLocal('Démonstration : calcul sur les fiches de ce téléphone.');
+  } else if (navigator.onLine) {
+    chargerTableauDepuisServeur();
+  } else {
+    afficherTableauHorsLigne();
+  }
 }
 
-/** Nombre de jours couverts par la période choisie. */
-function nombreDeJoursPeriode() {
-  if (tdbPeriode === 'tout') return configuration().params.joursHistorique;
-  return Number(tdbPeriode);
+/** Après une synchronisation : on recalcule seulement si les chiffres sont locaux. */
+function rafraichirTableauDeBord() {
+  if (!tdbModeServeur) afficherTableauDeBord();
 }
 
-/** Fiches VALIDÉES qui respectent les filtres (les brouillons ne comptent pas). */
-function fichesDuTableauDeBord() {
-  var jours = nombreDeJoursPeriode();
-  return fichesVisibles().filter(function (f) {
-    if (f.statut !== 'VALIDEE') return false;
-    if (joursDepuis(f.dateVisite) >= jours) return false;
-    if (tdbService && f.serviceCode !== tdbService) return false;
-    if (tdbEtablissement && f.etabCode !== tdbEtablissement) return false;
-    if (tdbAgent && f.agentCode !== tdbAgent) return false;
-    return true;
+/** Chiffres calculés par le serveur sur toutes les fiches. */
+async function chargerTableauDepuisServeur() {
+  var session = lireLocal('session', null);
+  try {
+    var reponse = await appelerServeur({
+      action: 'tableauDeBord', code: session.agent.code, jeton: session.jeton, filtres: tdbFiltres
+    });
+    if (!reponse.ok) throw new Error(reponse.erreur);
+    // On garde le résultat pour pouvoir le revoir hors ligne
+    ecrireLocal('dernierTableau', { filtres: tdbFiltres, tableau: reponse.tableau, calculeLe: reponse.calculeLe });
+    tdbModeServeur = true;
+    dessinerTableau(reponse.tableau, 'Toutes les fiches du Google Sheet · calculé le ' + dateHeureLisible(reponse.calculeLe) + '.');
+  } catch (erreur) {
+    afficherTableauHorsLigne('Serveur injoignable (' + erreur.message + '). ');
+  }
+}
+
+/** Sans réseau : dernier résultat du serveur pour les mêmes filtres, sinon calcul local. */
+function afficherTableauHorsLigne(prefixe) {
+  var dernier = lireLocal('dernierTableau', null);
+  if (dernier && JSON.stringify(dernier.filtres) === JSON.stringify(tdbFiltres)) {
+    tdbModeServeur = true;
+    dessinerTableau(dernier.tableau, (prefixe || 'Hors ligne. ') +
+      'Chiffres du serveur du ' + dateHeureLisible(dernier.calculeLe) + ' (non actualisés).');
+  } else {
+    calculerTableauLocal((prefixe || 'Hors ligne. ') +
+      'Calcul limité aux fiches présentes sur ce téléphone (' + configuration().params.joursHistorique + ' derniers jours).');
+  }
+}
+
+/** Calcul sur les fiches du téléphone, avec le même calcul que le serveur. */
+function calculerTableauLocal(texteSource) {
+  var fiches = fichesDuPerimetre(true);   // périmètre strict : mon établissement (voir liste.js)
+  // Liste des agents connus d'après les fiches (le serveur, lui, a la liste complète)
+  var agents = {};
+  fiches.forEach(function (f) { agents[f.agentCode] = { code: f.agentCode, nom: f.agentNom }; });
+
+  var tableau = calculerTableauDeBord({
+    fiches: fiches,
+    config: configuration(),
+    filtres: { jours: Number(tdbFiltres.jours), service: tdbFiltres.service, etab: tdbFiltres.etab, agent: tdbFiltres.agent },
+    aujourdhui: aujourdhui(),
+    agents: Object.keys(agents).map(function (c) { return agents[c]; }),
+    contacts: null           // inconnu sur le téléphone : pas d'alerte SYNCHRO
   });
+  tdbModeServeur = false;
+  dessinerTableau(tableau, texteSource);
 }
 
-/* ---------- Filtres ---------- */
 
-function htmlFiltres(config) {
+/* ---------------------------------------------------------------------
+ *  FILTRES
+ * --------------------------------------------------------------------- */
+
+function htmlFiltresTableau() {
+  var config = configuration();
   var html = '<div class="filtres">';
 
-  html += '<select onchange="tdbPeriode = this.value; afficherTableauDeBord()">' +
-    optionFiltre('7', '7 derniers jours', tdbPeriode) +
-    optionFiltre('30', '30 derniers jours', tdbPeriode) +
-    optionFiltre('tout', 'Tout (' + config.params.joursHistorique + ' jours)', tdbPeriode) +
-    '</select>';
+  html += '<select onchange="changerFiltreTableau(\'jours\', this.value)">' +
+    optionTdb('7', '7 derniers jours', tdbFiltres.jours) +
+    optionTdb('30', '30 derniers jours', tdbFiltres.jours) +
+    optionTdb('90', '90 derniers jours', tdbFiltres.jours) +
+    optionTdb('365', '12 derniers mois', tdbFiltres.jours) +
+    optionTdb('36500', 'Depuis le début', tdbFiltres.jours) + '</select>';
 
-  html += '<select onchange="tdbService = this.value; afficherTableauDeBord()">' + optionFiltre('', 'Tous les services', tdbService);
-  config.services.forEach(function (s) { html += optionFiltre(s.code, s.nom, tdbService); });
+  html += '<select onchange="changerFiltreTableau(\'service\', this.value)">' + optionTdb('', 'Tous les services', tdbFiltres.service);
+  config.services.forEach(function (s) { html += optionTdb(s.code, s.nom, tdbFiltres.service); });
   html += '</select>';
 
-  html += '<select onchange="tdbEtablissement = this.value; afficherTableauDeBord()">' + optionFiltre('', 'Tous les établissements', tdbEtablissement);
-  config.etablissements.forEach(function (e) { html += optionFiltre(e.code, e.nom, tdbEtablissement); });
+  html += '<select onchange="changerFiltreTableau(\'etab\', this.value)">' + optionTdb('', 'Tous les établissements', tdbFiltres.etab);
+  config.etablissements.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom); })
+    .forEach(function (e) { html += optionTdb(e.code, e.nom, tdbFiltres.etab); });
   html += '</select>';
 
   if (estSuperviseur()) {
-    // Liste des agents présents dans les fiches
+    // Agents : ceux du dernier résultat (liste complète du serveur), sinon ceux des fiches du téléphone
     var agents = {};
+    if (tdbDernierResultat) tdbDernierResultat.agents.forEach(function (a) { agents[a.code] = a.nom; });
     fichesVisibles().forEach(function (f) { agents[f.agentCode] = f.agentNom; });
-    html += '<select onchange="tdbAgent = this.value; afficherTableauDeBord()">' + optionFiltre('', 'Tous les agents', tdbAgent);
-    Object.keys(agents).sort().forEach(function (code) { html += optionFiltre(code, agents[code], tdbAgent); });
+    html += '<select onchange="changerFiltreTableau(\'agent\', this.value)">' + optionTdb('', 'Tous les agents', tdbFiltres.agent);
+    Object.keys(agents).sort().forEach(function (code) { html += optionTdb(code, agents[code], tdbFiltres.agent); });
     html += '</select>';
   }
   return html + '</div>';
 }
 
-function optionFiltre(valeur, libelle, valeurChoisie) {
+function optionTdb(valeur, libelle, valeurChoisie) {
   return '<option value="' + echapper(valeur) + '"' + (valeur === valeurChoisie ? ' selected' : '') + '>' + echapper(libelle) + '</option>';
 }
 
-/* ---------- Chiffres clés ---------- */
+function changerFiltreTableau(nom, valeur) {
+  tdbFiltres[nom] = valeur;
+  afficherTableauDeBord();
+}
 
-function htmlIndicateurs(fiches) {
-  var etablissements = {};
-  var agents = {};
-  var sommeConformite = 0;
-  var nbAvecConformite = 0;
-  fiches.forEach(function (f) {
-    etablissements[f.etabCode] = true;
-    agents[f.agentCode] = true;
-    var c = conformiteDeLaFiche(f);
-    if (c !== null) { sommeConformite += c; nbAvecConformite++; }
+
+/* ---------------------------------------------------------------------
+ *  AFFICHAGE DU TABLEAU (toutes les rubriques)
+ * --------------------------------------------------------------------- */
+
+function dessinerTableau(t, texteSource) {
+  tdbDernierResultat = t;
+  tdbTexteSource = texteSource;
+  var html =
+    '<p class="petit source-tableau">' + echapper(texteSource) +
+    ' Période : ' + dateLisible(t.periode.debut) + ' au ' + dateLisible(t.periode.fin) + '. ' +
+    '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' +
+    (tdbModeServeur ? '' : ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter (CSV)</button>') + '</p>';
+
+  html += htmlSuiviAnomalies(t.anomalies);
+  html += htmlAlertes(t.alertes);
+  html += htmlChiffresCles(t.chiffresCles);
+  html += '<div class="grille-tableau">';
+  html += htmlIndicateursParFamille(t.indicateurs);
+  html += htmlConformite(t.conformite);
+  html += '</div>';
+  html += htmlEquipements(t.equipements);
+  html += htmlParEtablissement(t.parEtablissement, t.indicateurs);
+  html += '<div class="grille-tableau">';
+  if (estSuperviseur()) html += htmlActiviteAgents(t.agents);
+  html += htmlEvolution(t.evolution);
+  html += '</div>';
+
+  document.getElementById('tdb-contenu').innerHTML = html;
+}
+
+/* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
+function htmlSuiviAnomalies(a) {
+  var r = a.resume;
+  var html = '<div class="carte carte-anomalies"><h3>Suivi des anomalies</h3>' +
+    '<div class="indicateurs">' +
+    indicateur(r.ouvertes, 'Anomalies ouvertes') +
+    indicateur(r.critiques, 'dont critiques') +
+    indicateur(r.nouvelles, 'Nouvelles sur la période') +
+    indicateur(r.resolues, 'Résolues sur la période') +
+    indicateur(r.delaiMoyenResolution === null ? '–' : r.delaiMoyenResolution + ' j', 'Délai moyen de résolution') +
+    indicateur(r.incidents, 'Incidents sur la période' + (r.recurrents ? ' (' + r.recurrents + ' récurrents)' : '')) +
+    '</div>';
+
+  // Choix : ouvertes / résolues, et gravité
+  html += '<div class="boutons-bascule">' +
+    '<button class="' + (tdbVueAnomalies === 'ouvertes' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'ouvertes\')">Ouvertes (' + r.ouvertes + ')</button>' +
+    '<button class="' + (tdbVueAnomalies === 'resolues' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'resolues\')">Résolues sur la période (' + r.resolues + ')</button>' +
+    '<button class="' + (tdbVueAnomalies === 'incidents' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'incidents\')">Incidents de la période (' + r.incidents + ')</button>' +
+    '<select onchange="tdbGravite = this.value; redessinerTableau()">' +
+    optionTdb('', 'Toutes gravités', tdbGravite) + optionTdb('CRITIQUE', 'Critiques', tdbGravite) +
+    optionTdb('IMPORTANT', 'Importantes', tdbGravite) + optionTdb('INFO', 'À suivre', tdbGravite) + '</select></div>';
+
+  var source = tdbVueAnomalies === 'ouvertes' ? a.ouvertes : tdbVueAnomalies === 'resolues' ? a.resolues : a.incidents;
+  var liste = source.filter(function (x) { return !tdbGravite || x.niveau === tdbGravite; });
+  if (liste.length === 0) {
+    var vide = { ouvertes: 'Aucune anomalie ouverte.', resolues: 'Aucune anomalie résolue sur la période.',
+                 incidents: 'Aucun incident sur la période.' };
+    return html + '<p class="conforme">✔ ' + vide[tdbVueAnomalies] + '</p></div>';
+  }
+
+  // Regroupement par établissement, en gardant l'ordre (les plus graves d'abord)
+  var groupes = [];
+  var parEtab = {};
+  liste.forEach(function (x) {
+    if (!parEtab[x.etabCode]) { parEtab[x.etabCode] = { nom: x.etabNom, liste: [] }; groupes.push(parEtab[x.etabCode]); }
+    parEtab[x.etabCode].liste.push(x);
   });
-  var conformiteMoyenne = nbAvecConformite ? Math.round(sommeConformite / nbAvecConformite) + '\u00a0%' : '—';
 
+  groupes.forEach(function (g, index) {
+    var critiques = g.liste.filter(function (x) { return x.niveau === 'CRITIQUE'; }).length;
+    // Les 5 premiers établissements et ceux qui ont une anomalie critique sont dépliés
+    html += '<details class="groupe-etab"' + (index < 5 || critiques ? ' open' : '') + '><summary>' +
+      echapper(g.nom) + ' <span class="petit">— ' + g.liste.length + (tdbVueAnomalies === 'incidents' ? ' type' : ' anomalie') + (g.liste.length > 1 ? 's' : '') +
+      (critiques ? ', dont ' + critiques + ' critique' + (critiques > 1 ? 's' : '') : '') + '</span></summary><ul class="liste-anomalies">';
+    g.liste.forEach(function (x) {
+      if (tdbVueAnomalies === 'incidents') { html += htmlIncident(x); return; }
+      var details = (x.statut === 'OUVERTE')
+        ? 'Depuis le ' + dateLisible(x.debut) + ' (' + x.jours + ' j) · constatée ' + x.nbConstats + ' fois · ' +
+          'dernier constat le ' + dateLisible(x.derniereConstatation) + ' par ' + x.agent
+        : 'Du ' + dateLisible(x.debut) + ' au ' + dateLisible(x.fin) + ' (' + x.jours + ' j) · résolue, constat de ' + x.resoluPar;
+      html += '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + '">' +
+        etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+        (x.message !== x.libelle ? '<div class="petit">' + echapper(x.libelle) + ' : ' + echapper(x.valeur) + '</div>' : '') +
+        '<div class="petit">' + echapper(details) + '</div></li>';
+    });
+    html += '</ul></details>';
+  });
+  return html + '</div>';
+}
+
+/** Un groupe d'incidents (suivi EVENEMENT) : combien de jours, sur combien de visites, total, dates. */
+function htmlIncident(x) {
+  var details = x.nbIncidents + ' jour' + (x.nbIncidents > 1 ? 's' : '') + ' sur ' + x.nbVisites + ' visite' + (x.nbVisites > 1 ? 's' : '') +
+    (x.total ? ' · ' + x.total.toLocaleString('fr-FR') + ' au total' : '') +
+    ' · dernier le ' + dateLisible(x.dernier) + ' par ' + x.agent;
+  var dates = x.dates.map(function (d) { return dateLisible(d).substring(0, 5); }).join(', ');
+  return '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + '">' +
+    etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+    (x.recurrent ? ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span>' : '') +
+    '<div class="petit">' + echapper(details) + '</div>' +
+    '<div class="petit">Dates : ' + echapper(dates) + '</div></li>';
+}
+
+/** « ✖ CRITIQUE », « ⚠ IMPORTANT », « ℹ À SUIVRE » : la couleur est toujours accompagnée d'un symbole et d'un mot. */
+function etiquetteNiveau(niveau) {
+  var texte = niveau === 'CRITIQUE' ? '✖ CRITIQUE' : niveau === 'INFO' ? 'ℹ À SUIVRE' : '⚠ IMPORTANT';
+  return '<span class="etiquette-niveau niveau-' + echapper(niveau.toLowerCase()) + '">' + texte + '</span>';
+}
+
+function choisirVueAnomalies(vue) {
+  tdbVueAnomalies = vue;
+  redessinerTableau();
+}
+
+/** Redessine avec les mêmes chiffres (changement d'affichage, sans nouveau calcul). */
+function redessinerTableau() {
+  if (tdbDernierResultat) dessinerTableau(tdbDernierResultat, tdbTexteSource);
+}
+
+/* --- 2. Alertes de suivi (visites, synchronisations) : affichées seulement s'il y en a --- */
+function htmlAlertes(alertes) {
+  if (alertes.length === 0) return '';
+  // Regroupement : { 'Lecteur FAMOCO en panne': [alerte, alerte...] } en gardant l'ordre (gravité)
+  var groupes = [];
+  var parMessage = {};
+  alertes.forEach(function (a) {
+    if (!parMessage[a.message]) {
+      parMessage[a.message] = { niveau: a.niveau, message: a.message, liste: [] };
+      groupes.push(parMessage[a.message]);
+    }
+    parMessage[a.message].liste.push(a);
+  });
+
+  var html = '<div class="carte"><h3>Alertes de suivi (' + alertes.length + ')</h3>';
+  groupes.forEach(function (g) {
+    var critique = (g.niveau === 'CRITIQUE');
+    html += '<details class="groupe-alerte niveau-' + echapper(g.niveau.toLowerCase()) + '"' + (critique ? ' open' : '') + '>' +
+      '<summary><span class="etiquette-niveau">' + (critique ? '✖ CRITIQUE' : g.niveau === 'INFO' ? 'ℹ INFO' : '⚠ IMPORTANT') + '</span> ' +
+      echapper(g.message) + ' <span class="petit">(' + g.liste.length + ')</span></summary><ul>';
+    g.liste.forEach(function (a) {
+      html += '<li><strong>' + echapper(a.etablissement || a.agent) + '</strong>' +
+        (a.service ? ' · ' + echapper(a.service) : '') +
+        (a.date ? ' · ' + dateLisible(a.date) : '') +
+        (a.etablissement && a.agent ? ' · ' + echapper(a.agent) : '') +
+        ' <span class="petit">— ' + echapper(a.detail) + '</span></li>';
+    });
+    html += '</ul></details>';
+  });
+  return html + '</div>';
+}
+
+/* --- 2. Chiffres clés --- */
+function htmlChiffresCles(c) {
   var html = '<div class="indicateurs">' +
-    indicateur(fiches.length, 'Fiches validées') +
-    indicateur(Object.keys(etablissements).length, 'Établissements visités') +
-    indicateur(conformiteMoyenne, 'Conformité moyenne');
-  if (estSuperviseur()) html += indicateur(Object.keys(agents).length, 'Agents actifs');
-  html += indicateur(nombreDeFichesAEnvoyer(), 'Fiches à envoyer');
+    indicateur(c.nbFiches, 'Fiches validées') +
+    indicateur(c.nbEtablissementsVisites + ' / ' + c.nbEtablissements, 'Établissements visités') +
+    indicateur(c.conformiteMoyenne === null ? '–' : c.conformiteMoyenne + ' %', 'Conformité moyenne');
+  if (estSuperviseur()) html += indicateur(c.nbAgentsActifs, 'Agents actifs');
+  html += indicateur(nombreDeFichesAEnvoyer(), 'Fiches à envoyer (ce téléphone)');
   return html + '</div>';
 }
 
@@ -129,35 +317,35 @@ function indicateur(valeur, nom) {
   return '<div class="indicateur"><div class="valeur">' + echapper(valeur) + '</div><div class="nom">' + echapper(nom) + '</div></div>';
 }
 
-/* ---------- Fiches par jour (barres verticales) ---------- */
-
-function htmlFichesParJour(fiches) {
-  var jours = nombreDeJoursPeriode();
-
-  // Compte des fiches pour chaque jour de la période (du plus ancien au plus récent)
-  var compteParDate = {};
-  fiches.forEach(function (f) { compteParDate[f.dateVisite] = (compteParDate[f.dateVisite] || 0) + 1; });
-  var listeJours = [];
-  for (var i = jours - 1; i >= 0; i--) {
-    var d = new Date();
-    d.setDate(d.getDate() - i);
-    var texte = dateEnTexte(d);
-    listeJours.push({ date: texte, nombre: compteParDate[texte] || 0 });
-  }
-  var maximum = Math.max.apply(null, listeJours.map(function (j) { return j.nombre; })) || 1;
-
-  var html = '<div class="carte"><h3>Fiches par jour</h3><div class="barres-v">';
-  listeJours.forEach(function (j) {
-    var hauteur = Math.round(j.nombre * 100 / maximum);
-    html += '<div class="colonne" title="' + dateLisible(j.date) + ' : ' + j.nombre + ' fiche(s)">' +
-      '<div style="height:' + hauteur + '%"></div></div>';
+/* --- 3. Indicateurs RATIO (barres en %) et TOTAL (tableau), regroupés par famille --- */
+function htmlIndicateursParFamille(indicateurs) {
+  var familles = [];
+  var parFamille = {};
+  indicateurs.forEach(function (i) {
+    if (!parFamille[i.famille]) { parFamille[i.famille] = []; familles.push(i.famille); }
+    parFamille[i.famille].push(i);
   });
-  html += '</div><div class="axe-dates"><span>' + dateLisible(listeJours[0].date) + '</span>' +
-    '<span>max. ' + maximum + ' / jour</span><span>' + dateLisible(listeJours[listeJours.length - 1].date) + '</span></div></div>';
+
+  var html = '';
+  familles.forEach(function (famille) {
+    html += '<div class="carte"><h3>' + echapper(famille) + '</h3>';
+    var totaux = '';
+    parFamille[famille].forEach(function (i) {
+      if (i.type === 'RATIO') {
+        html += i.valeur === null
+          ? barreHorizontale(i.libelle, 0, '–', 'Pas de données sur la période')
+          : barreHorizontale(i.libelle, Math.min(i.valeur, 100), String(i.valeur).replace('.', ',') + ' %',
+                             i.numerateur + ' sur ' + i.denominateur + ' (' + i.nbFiches + ' fiches)');
+      } else {
+        totaux += '<tr><td>' + echapper(i.libelle) + '</td><td class="nombre">' +
+          (i.valeur === null ? '–' : Number(i.valeur).toLocaleString('fr-FR')) + '</td></tr>';
+      }
+    });
+    if (totaux) html += '<table><tr><th>Indicateur</th><th class="nombre">Total</th></tr>' + totaux + '</table>';
+    html += '</div>';
+  });
   return html;
 }
-
-/* ---------- Conformité (barres horizontales) ---------- */
 
 /** Une ligne de graphique : libellé, barre proportionnelle, valeur. */
 function barreHorizontale(libelle, pourcentage, texteValeur, infobulle) {
@@ -167,147 +355,121 @@ function barreHorizontale(libelle, pourcentage, texteValeur, infobulle) {
     '<div class="val">' + echapper(texteValeur) + '</div></div>';
 }
 
-function htmlConformiteParService(fiches, config) {
-  var html = '<div class="carte"><h3>Conformité moyenne par service</h3>';
-  config.services.forEach(function (s) {
-    var taux = fiches
-      .filter(function (f) { return f.serviceCode === s.code; })
-      .map(conformiteDeLaFiche)
-      .filter(function (c) { return c !== null; });
-    if (taux.length === 0) return;
-    var moyenne = Math.round(taux.reduce(function (a, b) { return a + b; }, 0) / taux.length);
-    html += barreHorizontale(s.nom, moyenne, moyenne + '\u00a0%', taux.length + ' fiche(s)');
-  });
-  return html + '</div>';
-}
-
-/** Pour chaque question qui a une « Réponse attendue » : % de fiches conformes. */
-function htmlConformiteParQuestion(fiches, config) {
-  var html = '<div class="carte"><h3>Conformité par question</h3>' +
-    '<p class="petit">Part des fiches où la réponse est celle attendue (colonne « Réponse attendue »).</p>';
-  var serviceAffiche = '';
-  var auMoinsUne = false;
-
-  config.questions.forEach(function (q) {
-    if (!q.reponseAttendue) return;
-    if (tdbService && q.service !== tdbService) return;
-    var conformes = 0;
-    var total = 0;
-    fiches.forEach(function (f) {
-      var r = f.reponses[q.id];
-      if (f.serviceCode === q.service && r && (r.valeur === 'OUI' || r.valeur === 'NON')) {
-        total++;
-        if (r.valeur === q.reponseAttendue) conformes++;
-      }
+/* --- 4. Équipements : tableau établissements × équipements (dernière visite) --- */
+function htmlEquipements(eq) {
+  if (eq.colonnes.length === 0 || eq.lignes.length === 0) return '';
+  var html = '<div class="carte"><h3>Équipements et outils (dernière visite)</h3>' +
+    '<p class="petit">✔ conforme · ✖ non conforme · – pas encore relevé. Ligne du bas : établissements conformes / relevés.</p>' +
+    '<div class="defilement"><table class="matrice"><tr><th>Établissement</th>';
+  eq.colonnes.forEach(function (c) { html += '<th class="col-etroite">' + echapper(c.libelle) + '</th>'; });
+  html += '</tr>';
+  eq.lignes.forEach(function (l) {
+    html += '<tr><td>' + echapper(l.nom) + '</td>';
+    eq.colonnes.forEach(function (c) {
+      var cas = l.cases[c.id];
+      if (!cas) html += '<td class="centre petit">–</td>';
+      else html += '<td class="centre ' + (cas.conforme ? 'conforme' : 'non-conforme') + '" title="' +
+        echapper(cas.valeur + ' le ' + dateLisible(cas.date)) + '">' + (cas.conforme ? '✔' : '✖') + '</td>';
     });
-    if (total === 0) return;
-    if (!tdbService && q.service !== serviceAffiche) {
-      html += '<h3 class="sous-section">' + echapper(nomDuService(q.service)) + '</h3>';
-      serviceAffiche = q.service;
-    }
-    var pourcentage = Math.round(conformes * 100 / total);
-    html += barreHorizontale(q.libelle, pourcentage, pourcentage + '\u00a0% (' + conformes + '/' + total + ')',
-      'Réponse attendue : ' + q.reponseAttendue);
-    auMoinsUne = true;
+    html += '</tr>';
   });
-  if (!auMoinsUne) html += '<p class="petit">Aucune question avec réponse attendue.</p>';
-  return html + '</div>';
+  html += '<tr class="ligne-total"><td>Conformes / relevés</td>';
+  eq.colonnes.forEach(function (c) { html += '<td class="centre">' + (c.connus ? c.ok + '/' + c.connus : '–') + '</td>'; });
+  return html + '</tr></table></div></div>';
 }
 
-function nomDuService(code) {
-  var s = trouver(configuration().services, 'code', code);
-  return s ? s.nom : code;
-}
-
-/* ---------- Indicateurs chiffrés (questions de type NOMBRE) ---------- */
-
-function htmlIndicateursChiffres(fiches, config) {
-  var lignes = '';
-  config.questions.forEach(function (q) {
-    if (q.type !== 'NOMBRE' && q.type !== 'OUI_NON_NOMBRE') return;
-    if (tdbService && q.service !== tdbService) return;
-    var total = 0;
-    var nbFiches = 0;
-    fiches.forEach(function (f) {
-      var r = f.reponses[q.id];
-      if (!r || f.serviceCode !== q.service) return;
-      var nombre = (q.type === 'NOMBRE') ? r.valeur : (r.valeur === 'OUI' ? r.nombre : 0);
-      if (nombre === '' || nombre === undefined) return;
-      total += Number(nombre);
-      nbFiches++;
-    });
-    if (nbFiches === 0) return;
-    lignes += '<tr><td>' + echapper(q.libelle) + '</td>' +
-      '<td class="nombre">' + total.toLocaleString('fr-FR') + '</td>' +
-      '<td class="nombre">' + (total / nbFiches).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + '</td>' +
-      '<td class="nombre">' + nbFiches + '</td></tr>';
-  });
-  if (!lignes) return '';
-  return '<div class="carte"><h3>Indicateurs chiffrés</h3><div class="defilement"><table>' +
-    '<tr><th>Question</th><th class="nombre">Total</th><th class="nombre">Moyenne / fiche</th><th class="nombre">Fiches</th></tr>' +
-    lignes + '</table></div></div>';
-}
-
-/* ---------- Répartition des réponses aux questions à choix ---------- */
-
-function htmlRepartitionDesChoix(fiches, config) {
-  var html = '';
-  config.questions.forEach(function (q) {
-    if (q.type !== 'CHOIX' && q.type !== 'CHOIX_MULTIPLE') return;
-    if (tdbService && q.service !== tdbService) return;
-    var compte = {};
-    var nbFiches = 0;
-    fiches.forEach(function (f) {
-      var r = f.reponses[q.id];
-      if (!r || !estRepondue(r)) return;
-      nbFiches++;
-      var valeurs = Array.isArray(r.valeur) ? r.valeur : [r.valeur];
-      valeurs.forEach(function (v) { compte[v] = (compte[v] || 0) + 1; });
-    });
-    if (nbFiches === 0) return;
-    html += '<div class="carte"><h3>' + echapper(q.libelle) + '</h3>' +
-      '<p class="petit">' + nbFiches + ' fiche(s) concernée(s)' + (q.type === 'CHOIX_MULTIPLE' ? ' · plusieurs réponses possibles' : '') + '</p>';
-    q.choix.forEach(function (choix) {
-      var n = compte[choix] || 0;
-      var pourcentage = Math.round(n * 100 / nbFiches);
-      html += barreHorizontale(choix, pourcentage, n + ' (' + pourcentage + '\u00a0%)', '');
-    });
-    html += '</div>';
-  });
-  return html;
-}
-
-/* ---------- Tableau par établissement ---------- */
-
-function htmlParEtablissement(fiches) {
-  var parEtab = {};
-  fiches.forEach(function (f) {
-    if (!parEtab[f.etabCode]) parEtab[f.etabCode] = { nom: f.etabNom, nombre: 0, derniere: '', taux: [] };
-    var e = parEtab[f.etabCode];
-    e.nombre++;
-    if (f.dateVisite > e.derniere) e.derniere = f.dateVisite;
-    var c = conformiteDeLaFiche(f);
-    if (c !== null) e.taux.push(c);
-  });
-  var liste = Object.keys(parEtab).map(function (code) { return parEtab[code]; });
-  liste.sort(function (a, b) { return b.nombre - a.nombre; });
-
+/* --- 5. Par établissement : fiches, dernière visite, conformité, ratios --- */
+function htmlParEtablissement(lignes, indicateurs) {
+  var ratios = indicateurs.filter(function (i) { return i.type === 'RATIO'; });
   var html = '<div class="carte"><h3>Par établissement</h3><div class="defilement"><table>' +
-    '<tr><th>Établissement</th><th class="nombre">Fiches</th><th>Dernière visite</th><th class="nombre">Conformité</th></tr>';
-  liste.forEach(function (e) {
-    var moyenne = e.taux.length ? Math.round(e.taux.reduce(function (a, b) { return a + b; }, 0) / e.taux.length) + '\u00a0%' : '—';
-    html += '<tr><td>' + echapper(e.nom) + '</td><td class="nombre">' + e.nombre + '</td>' +
-      '<td>' + dateLisible(e.derniere) + '</td><td class="nombre">' + moyenne + '</td></tr>';
+    '<tr><th>Établissement</th><th class="nombre">Anomalies ouvertes</th><th class="nombre">Fiches</th><th>Dernière visite</th><th class="nombre">Conformité</th>';
+  ratios.forEach(function (i) { html += '<th class="nombre col-etroite">' + echapper(i.libelle) + '</th>'; });
+  html += '</tr>';
+  lignes.forEach(function (e) {
+    html += '<tr><td>' + echapper(e.nom) + '</td>' +
+      '<td class="nombre">' + (e.anomaliesOuvertes ? '<strong class="non-conforme">' + e.anomaliesOuvertes + '</strong>' : '0') + '</td>' +
+      '<td class="nombre">' + e.nbFiches + '</td>' +
+      '<td>' + (e.derniereVisite ? dateLisible(e.derniereVisite) : '<span class="non-conforme">jamais</span>') + '</td>' +
+      '<td class="nombre">' + (e.conformite === null ? '–' : e.conformite + ' %') + '</td>';
+    ratios.forEach(function (i) {
+      var v = e.indicateurs[i.id];
+      html += '<td class="nombre">' + (v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %') + '</td>';
+    });
+    html += '</tr>';
   });
   return html + '</table></div></div>';
 }
+
+/* --- 6. Conformité : par service, points non conformes les plus fréquents --- */
+function htmlConformite(c) {
+  var html = '<div class="carte"><h3>Conformité</h3>';
+  if (c.parService.length === 0) return html + '<p class="petit">Pas de fiche sur la période.</p></div>';
+  html += '<p class="petit">Moyenne par service :</p>';
+  c.parService.forEach(function (s) {
+    html += barreHorizontale(s.nom, s.conformite || 0, (s.conformite === null ? '–' : s.conformite + ' %'), s.nbFiches + ' fiches');
+  });
+  if (c.pointsNonConformes.length) {
+    html += '<p class="petit" style="margin-top:14px">Points le plus souvent non conformes :</p>';
+    c.pointsNonConformes.forEach(function (p) {
+      html += barreHorizontale(p.libelle, p.pourcentage, p.pourcentage + ' % (' + p.nonConformes + '/' + p.total + ')',
+                               'Part des visites où la réponse n\'était pas la réponse attendue');
+    });
+  }
+  return html + '</div>';
+}
+
+/* --- 7. Activité des agents (superviseurs) --- */
+function htmlActiviteAgents(agents) {
+  var html = '<div class="carte"><h3>Activité des agents</h3><div class="defilement"><table>' +
+    '<tr><th>Agent</th><th class="nombre">Fiches</th><th class="nombre">Sites</th><th>Dernière fiche</th><th>Dernière synchro</th></tr>';
+  agents.forEach(function (a) {
+    var synchro = '–';
+    if (a.dernierContact) synchro = dateLisible(a.dernierContact.substring(0, 10)) + (a.joursSansContact > 3 ? ' ⚠' : '');
+    else if (a.dernierContact === '') synchro = '<span class="non-conforme">jamais</span>';
+    html += '<tr><td>' + echapper(a.nom) + '</td><td class="nombre">' + a.nbFiches + '</td><td class="nombre">' + a.nbEtablissements + '</td>' +
+      '<td>' + (a.derniereFiche ? dateLisible(a.derniereFiche) : '–') + '</td><td>' + synchro + '</td></tr>';
+  });
+  return html + '</table></div></div>';
+}
+
+/* --- 8. Évolution : fiches et conformité par jour ou par semaine --- */
+function htmlEvolution(ev) {
+  var points = ev.points;
+  if (points.length === 0) return '';
+  var maximum = Math.max.apply(null, points.map(function (p) { return p.nbFiches; })) || 1;
+  var unite = (ev.unite === 'semaine') ? 'semaine du ' : '';
+
+  var barresFiches = '', barresConformite = '';
+  points.forEach(function (p) {
+    barresFiches += '<div class="colonne" title="' + unite + dateLisible(p.debut) + ' : ' + p.nbFiches + ' fiche(s)">' +
+      '<div style="height:' + Math.round(p.nbFiches * 100 / maximum) + '%"></div></div>';
+    barresConformite += '<div class="colonne" title="' + unite + dateLisible(p.debut) + ' : ' +
+      (p.conformite === null ? 'pas de fiche' : 'conformité ' + p.conformite + ' %') + '">' +
+      '<div style="height:' + (p.conformite || 0) + '%"></div></div>';
+  });
+  var axe = '<div class="axe-dates"><span>' + dateLisible(points[0].debut) + '</span><span>' +
+    dateLisible(points[points.length - 1].debut) + '</span></div>';
+
+  return '<div class="carte"><h3>Évolution (par ' + ev.unite + ')</h3>' +
+    '<p class="petit">Nombre de fiches (maximum ' + maximum + ')</p><div class="barres-v">' + barresFiches + '</div>' + axe +
+    '<p class="petit" style="margin-top:14px">Conformité moyenne (0 à 100 %)</p><div class="barres-v">' + barresConformite + '</div>' + axe +
+    '</div>';
+}
+
 
 /* ---------- Export CSV (s'ouvre dans Excel ou Google Sheets) ---------- */
 
 function exporterCsv() {
   var config = configuration();
-  var fiches = fichesDuTableauDeBord();
-  var questions = config.questions.filter(function (q) { return !tdbService || q.service === tdbService; });
+  // Mêmes filtres que l'écran : période, service, établissement, agent
+  var debut = tdbDateMoinsJours(aujourdhui(), Number(tdbFiltres.jours) - 1);
+  var fiches = fichesVisibles().filter(function (f) {
+    return f.statut === 'VALIDEE' && f.dateVisite >= debut &&
+      (!tdbFiltres.service || f.serviceCode === tdbFiltres.service) &&
+      (!tdbFiltres.etab || f.etabCode === tdbFiltres.etab) &&
+      (!tdbFiltres.agent || f.agentCode === tdbFiltres.agent);
+  });
+  var questions = config.questions.filter(function (q) { return !tdbFiltres.service || q.service === tdbFiltres.service; });
 
   // Ligne de titres, puis une ligne par fiche, une colonne par question
   var lignes = [];
