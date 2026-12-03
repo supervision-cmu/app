@@ -1,0 +1,214 @@
+/*
+  =====================================================================
+  ÉCRANS « LISTE DES FICHES » ET « DÉTAIL D'UNE FICHE »
+  =====================================================================
+  - Un AGENT voit ses propres fiches.
+  - Un SUPERVISEUR / ADMIN voit les fiches de tous les agents
+    (celles des X derniers jours, reçues lors de la synchronisation).
+  =====================================================================
+*/
+
+// Filtres choisis par l'utilisateur (gardés quand on change d'écran)
+var filtreRecherche = '';
+var filtreEtat = 'toutes';
+var filtreService = '';
+
+/** Fiches visibles par l'utilisateur connecté (sans les fiches supprimées). */
+function fichesVisibles() {
+  var agent = agentConnecte();
+  return toutesLesFiches().filter(function (f) {
+    if (f.statut === 'SUPPRIMEE') return false;
+    return estSuperviseur() || f.agentCode === agent.code;
+  });
+}
+
+function afficherListe() {
+  var config = configuration();
+
+  // 1. On applique les filtres
+  var recherche = filtreRecherche.toLowerCase();
+  var fiches = fichesVisibles().filter(function (f) {
+    if (filtreEtat !== 'toutes' && f.etatEnvoi !== filtreEtat) return false;
+    if (filtreService && f.serviceCode !== filtreService) return false;
+    if (recherche) {
+      var texte = (f.etabNom + ' ' + f.serviceNom + ' ' + f.agentNom).toLowerCase();
+      if (texte.indexOf(recherche) < 0) return false;
+    }
+    return true;
+  });
+
+  // 2. On trie : la visite la plus récente en premier
+  fiches.sort(function (a, b) {
+    if (a.dateVisite !== b.dateVisite) return a.dateVisite < b.dateVisite ? 1 : -1;
+    return (a.modifieLe || '') < (b.modifieLe || '') ? 1 : -1;
+  });
+
+  // 3. Les filtres (en haut de l'écran)
+  var optionsServices = '<option value="">Tous les services</option>';
+  config.services.forEach(function (s) {
+    optionsServices += '<option value="' + echapper(s.code) + '"' + (s.code === filtreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+  });
+  var html =
+    '<h2>Fiches (' + fiches.length + ')</h2>' +
+    '<div class="filtres">' +
+    '  <input type="search" placeholder="Rechercher un établissement…" value="' + echapper(filtreRecherche) + '"' +
+    '         oninput="filtreRecherche = this.value; afficherListe(); remettreLeCurseur(this)" id="champ-recherche">' +
+    '  <select onchange="filtreService = this.value; afficherListe()">' + optionsServices + '</select>' +
+    '  <select onchange="filtreEtat = this.value; afficherListe()">' +
+         optionEtat('toutes', 'Toutes') + optionEtat('a_envoyer', 'À envoyer') +
+         optionEtat('envoyee', 'Envoyées') + optionEtat('brouillon', 'Brouillons') +
+    '  </select>' +
+    '</div>';
+
+  // 4. Une carte par fiche (au maximum 200 pour rester rapide)
+  if (fiches.length === 0) {
+    html += '<p class="petit">Aucune fiche.</p>';
+  }
+  fiches.slice(0, 200).forEach(function (f) {
+    var conformite = conformiteDeLaFiche(f);
+    html +=
+      '<div class="carte fiche-resume" onclick="ouvrirDetail(\'' + echapper(f.id) + '\')">' +
+      '  <div class="infos">' +
+      '    <strong>' + echapper(f.etabNom) + '</strong>' +
+      '    <span class="petit">' + echapper(f.serviceNom) + ' · ' + dateLisible(f.dateVisite) +
+             (estSuperviseur() ? ' · ' + echapper(f.agentNom) : '') +
+             (conformite !== null ? ' · Conformité ' + conformite + '\u00a0%' : '') + '</span>' +
+      '  </div>' +
+      etiquetteEtat(f) +
+      '</div>';
+  });
+  if (fiches.length > 200) html += '<p class="petit">Seules les 200 premières fiches sont affichées : affinez la recherche.</p>';
+
+  document.getElementById('ecran-liste').innerHTML = html;
+  afficherEcran('ecran-liste');
+}
+
+function optionEtat(valeur, libelle) {
+  return '<option value="' + valeur + '"' + (filtreEtat === valeur ? ' selected' : '') + '>' + libelle + '</option>';
+}
+
+/** Après avoir redessiné la liste, on remet le curseur dans le champ de recherche. */
+function remettreLeCurseur(ancienChamp) {
+  var champ = document.getElementById('champ-recherche');
+  champ.focus();
+  champ.setSelectionRange(champ.value.length, champ.value.length);
+}
+
+/** Petite étiquette colorée indiquant l'état d'envoi (avec un symbole : pas seulement une couleur). */
+function etiquetteEtat(fiche) {
+  if (fiche.messageEnvoi) return '<span class="etiquette erreur">✖ Erreur</span>';
+  if (fiche.etatEnvoi === 'envoyee') return '<span class="etiquette envoyee">✔ Envoyée</span>';
+  if (fiche.etatEnvoi === 'a_envoyer') return '<span class="etiquette a_envoyer">↑ À envoyer</span>';
+  return '<span class="etiquette brouillon">✎ Brouillon</span>';
+}
+
+/** Taux de conformité d'une fiche (même calcul que sur le serveur, voir 4_Synchronisation.gs). */
+function conformiteDeLaFiche(fiche) {
+  var total = 0;
+  var conformes = 0;
+  configuration().questions.forEach(function (q) {
+    var r = fiche.reponses[q.id];
+    if (q.service === fiche.serviceCode && q.reponseAttendue && r && (r.valeur === 'OUI' || r.valeur === 'NON')) {
+      total++;
+      if (r.valeur === q.reponseAttendue) conformes++;
+    }
+  });
+  return total ? Math.round(conformes * 100 / total) : null;
+}
+
+
+/* ---------------------------------------------------------------------
+ *  DÉTAIL D'UNE FICHE (lecture seule)
+ * --------------------------------------------------------------------- */
+
+function ouvrirDetail(id) {
+  var f = lireFiche(id);
+  if (!f) { afficherListe(); return; }
+
+  var html =
+    '<div class="carte">' +
+    '  <h2>' + echapper(f.etabNom) + '</h2>' +
+    '  <div>' + echapper(f.serviceNom) + ' · ' + dateLisible(f.dateVisite) + '</div>' +
+    '  <div class="petit">Saisie par ' + echapper(f.agentNom) +
+         (f.modifieLe ? ' · modifiée le ' + dateHeureLisible(f.modifieLe) : '') + '</div>' +
+    '  <div style="margin-top:8px">' + etiquetteEtat(f) + '</div>' +
+    (f.messageEnvoi ? '<p class="message-erreur">' + echapper(f.messageEnvoi) + '</p>' : '') +
+    '</div>' +
+    '<div class="carte">';
+
+  questionsDuService(f.serviceCode).forEach(function (q) {
+    var r = f.reponses[q.id];
+    if (!r) return; // question non répondue ou cachée
+    html +=
+      '<div class="ligne-reponse">' +
+      '  <div class="q">' + echapper(q.libelle) + '</div>' +
+      '  <div class="r">' + echapper(texteReponse(q, r)) + ' ' + marqueConformite(q, r) + '</div>' +
+      (r.commentaire ? '<div class="c">« ' + echapper(r.commentaire) + ' »</div>' : '') +
+      '</div>';
+  });
+  html += '</div><div class="boutons">' +
+    '<button class="bouton" onclick="afficherListe()">← Retour</button>';
+  if (peutModifier(f)) {
+    html += '<button class="bouton" onclick="ouvrirFormulaire(\'' + echapper(f.id) + '\')">✎ Modifier</button>' +
+            '<button class="bouton bouton-danger" onclick="supprimerFiche(\'' + echapper(f.id) + '\')">Supprimer</button>';
+  }
+  html += '</div>';
+
+  document.getElementById('ecran-detail').innerHTML = html;
+  afficherEcran('ecran-detail');
+}
+
+/** Transforme une réponse en texte lisible. */
+function texteReponse(q, r) {
+  var texte = Array.isArray(r.valeur) ? r.valeur.join(', ') : String(r.valeur === undefined ? '' : r.valeur);
+  if (q.type === 'DATE' && texte) texte = dateLisible(texte);
+  if (q.type === 'OUI_NON_NOMBRE' && r.valeur === 'OUI') texte += ' (' + r.nombre + ')';
+  if (r.autre) texte += ' — Autre : ' + r.autre;
+  return texte;
+}
+
+/** « ✔ Conforme » / « ✖ Non conforme » pour les questions qui ont une réponse attendue. */
+function marqueConformite(q, r) {
+  if (!q.reponseAttendue || (r.valeur !== 'OUI' && r.valeur !== 'NON')) return '';
+  return r.valeur === q.reponseAttendue
+    ? '<span class="conforme petit">✔ Conforme</span>'
+    : '<span class="non-conforme petit">✖ Non conforme</span>';
+}
+
+/**
+ * Règles de modification (les mêmes sont vérifiées sur le serveur) :
+ *  - seul l'auteur de la fiche (ou un ADMIN) peut la modifier ;
+ *  - un brouillon ou une fiche pas encore envoyée : toujours modifiable ;
+ *  - une fiche envoyée : modifiable par un superviseur, ou par l'agent si
+ *    MODIFICATION_APRES_ENVOI = OUI et dans le délai DELAI_MODIFICATION_JOURS.
+ */
+function peutModifier(fiche) {
+  var agent = agentConnecte();
+  var params = configuration().params;
+  if (fiche.agentCode !== agent.code && agent.role !== 'ADMIN') return false;
+  if (fiche.etatEnvoi !== 'envoyee') return true;
+  if (estSuperviseur()) return true;
+  return params.modificationApresEnvoi && joursDepuis(fiche.dateVisite) <= params.delaiModificationJours;
+}
+
+/**
+ * Supprimer une fiche :
+ *  - jamais envoyée -> effacée tout de suite du téléphone ;
+ *  - déjà envoyée   -> marquée SUPPRIMEE et envoyée au serveur (elle reste
+ *    visible dans le Sheet avec le statut SUPPRIMEE, pour la traçabilité).
+ */
+function supprimerFiche(id) {
+  if (!confirm('Supprimer cette fiche ?')) return;
+  var fiche = lireFiche(id);
+  if (!fiche.synchroLe) {
+    supprimerFicheLocale(id);
+  } else {
+    fiche.statut = 'SUPPRIMEE';
+    fiche.etatEnvoi = 'a_envoyer';
+    fiche.modifieLe = new Date().toISOString();
+    enregistrerFicheLocale(fiche);
+    synchroniser(false);
+  }
+  afficherMessage('Fiche supprimée.');
+  afficherListe();
+}

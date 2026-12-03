@@ -1,0 +1,210 @@
+/*
+  =====================================================================
+  SYNCHRONISATION (téléphone <-> Google Sheet)
+  =====================================================================
+  Quand a-t-elle lieu ?
+    - au démarrage de l'application ;
+    - juste après la validation d'une fiche ;
+    - dès que le téléphone retrouve Internet (événement « online ») ;
+    - toutes les 5 minutes ;
+    - quand l'agent touche le bouton d'état en haut de l'écran.
+
+  Que fait-elle ?
+    1. envoie les fiches « à envoyer » (par paquets de 20) ;
+    2. reçoit les fiches modifiées sur le serveur depuis la dernière fois ;
+    3. reçoit la nouvelle configuration si les questions ont changé.
+
+  Si le serveur est injoignable ou occupé, les fiches restent sur le
+  téléphone et un nouvel essai est programmé automatiquement
+  (30 s, puis 1 min, 2 min... jusqu'à 10 min maximum).
+  =====================================================================
+*/
+
+var synchroEnCours = false;
+var delaiAvantNouvelEssai = 30;   // en secondes ; double à chaque échec
+var minuterieNouvelEssai = null;
+var TAILLE_PAQUET = 20;           // nombre de fiches envoyées par requête
+
+/**
+ * Lance une synchronisation.
+ * « manuelle » = true quand l'agent a touché le bouton : on affiche alors un message.
+ */
+async function synchroniser(manuelle) {
+  var session = lireLocal('session', null);
+  if (!session || synchroEnCours) return;
+
+  // --- Mode démo : on fait semblant d'envoyer ---
+  if (MODE_DEMO) {
+    toutesLesFiches().forEach(function (fiche) {
+      if (fiche.etatEnvoi !== 'a_envoyer') return;
+      if (fiche.statut === 'SUPPRIMEE') {
+        supprimerFicheLocale(fiche.id);
+      } else {
+        fiche.etatEnvoi = 'envoyee';
+        fiche.synchroLe = new Date().toISOString();
+        enregistrerFicheLocale(fiche);
+      }
+    });
+    if (manuelle) afficherMessage('Démo : fiches marquées comme envoyées.');
+    afficherEtatSynchro();
+    rafraichirEcranCourant();
+    return;
+  }
+
+  // --- Pas de réseau : inutile d'essayer ---
+  if (!navigator.onLine) {
+    if (manuelle) afficherMessage('Pas de connexion Internet. Les fiches sont gardées sur le téléphone.');
+    afficherEtatSynchro();
+    return;
+  }
+
+  synchroEnCours = true;
+  afficherEtatSynchro();
+  clearTimeout(minuterieNouvelEssai);
+
+  try {
+    var fichesAEnvoyer = toutesLesFiches().filter(function (f) { return f.etatEnvoi === 'a_envoyer'; });
+
+    // On fait au moins UN appel (pour recevoir les nouveautés), puis un appel par paquet restant.
+    do {
+      var paquet = fichesAEnvoyer.splice(0, TAILLE_PAQUET); // retire les 20 premières de la liste
+      var config = configuration();
+
+      var reponse = await appelerServeur({
+        action: 'synchroniser',
+        code: session.agent.code,
+        jeton: session.jeton,
+        fiches: paquet.map(preparerPourEnvoi),
+        depuis: heureDeReprise(),
+        versionConfig: config ? config.version : ''
+      });
+
+      if (!reponse.ok) {
+        if (reponse.erreur === 'SESSION_EXPIREE') {
+          alert('Votre PIN a changé ou votre compte a été désactivé. Reconnectez-vous (vos fiches non envoyées sont conservées).');
+          effacerLocal('session');
+          afficherEcranConnexion();
+          return;
+        }
+        throw new Error(reponse.occupe ? 'Serveur occupé' : reponse.erreur);
+      }
+
+      traiterResultatsEnvoi(reponse.resultats);
+      integrerFichesDuServeur(reponse.fiches);
+      if (reponse.config) {
+        ecrireLocal('config', reponse.config);
+        afficherMessage('Les formulaires ont été mis à jour.');
+      }
+      ecrireLocal('derniereSynchro', reponse.heureServeur);
+
+    } while (fichesAEnvoyer.length > 0);
+
+    // Succès : on remet le délai d'attente à sa valeur de départ
+    delaiAvantNouvelEssai = 30;
+    nettoyerAnciennesFiches();
+    if (manuelle) afficherMessage('Synchronisation terminée ✔');
+
+  } catch (erreur) {
+    // Échec : on réessaiera plus tard, en attendant de plus en plus longtemps
+    if (manuelle) afficherMessage('Échec de la synchronisation (' + erreur.message + '). Nouvel essai automatique.');
+    minuterieNouvelEssai = setTimeout(function () { synchroniser(false); }, delaiAvantNouvelEssai * 1000);
+    delaiAvantNouvelEssai = Math.min(delaiAvantNouvelEssai * 2, 600);
+
+  } finally {
+    synchroEnCours = false;
+    afficherEtatSynchro();
+    rafraichirEcranCourant();
+  }
+}
+
+/**
+ * Heure à partir de laquelle on demande les nouveautés au serveur.
+ * On recule de 5 minutes par sécurité : une fiche enregistrée par un autre agent
+ * pendant notre propre synchronisation ne sera ainsi jamais oubliée.
+ * (Recevoir deux fois la même fiche n'est pas un problème : elle est simplement remplacée.)
+ */
+function heureDeReprise() {
+  var derniere = lireLocal('derniereSynchro', null);
+  if (!derniere) return null; // première fois : on reçoit tout l'historique
+  var date = new Date(derniere);
+  date.setMinutes(date.getMinutes() - 5);
+  return date.toISOString();
+}
+
+/** Copie de la fiche sans les informations propres au téléphone (etatEnvoi, messageEnvoi). */
+function preparerPourEnvoi(fiche) {
+  var copie = Object.assign({}, fiche);
+  delete copie.etatEnvoi;
+  delete copie.messageEnvoi;
+  return copie;
+}
+
+/** Met à jour chaque fiche envoyée selon la réponse du serveur. */
+function traiterResultatsEnvoi(resultats) {
+  resultats.forEach(function (resultat) {
+    var fiche = lireFiche(resultat.id);
+    if (!fiche) return;
+
+    if (resultat.statut === 'ok') {
+      if (fiche.statut === 'SUPPRIMEE') {
+        supprimerFicheLocale(fiche.id); // suppression confirmée par le serveur
+      } else {
+        fiche.etatEnvoi = 'envoyee';
+        fiche.synchroLe = resultat.synchroLe;
+        delete fiche.messageEnvoi;
+        enregistrerFicheLocale(fiche);
+      }
+    } else if (resultat.fiche) {
+      // Conflit ou refus : on reprend la version du serveur et on prévient l'agent
+      var versionServeur = resultat.fiche;
+      versionServeur.etatEnvoi = 'envoyee';
+      enregistrerFicheLocale(versionServeur);
+      afficherMessage(fiche.etabNom + ' / ' + fiche.serviceNom + ' : ' + resultat.message);
+    } else {
+      // Erreur sans version serveur : la fiche reste « à envoyer », avec le message d'erreur
+      fiche.messageEnvoi = resultat.message;
+      enregistrerFicheLocale(fiche);
+    }
+  });
+}
+
+/** Range sur le téléphone les fiches reçues du serveur. */
+function integrerFichesDuServeur(fichesServeur) {
+  fichesServeur.forEach(function (ficheServeur) {
+    var ficheLocale = lireFiche(ficheServeur.id);
+
+    // Règle : si le téléphone a une modification PLUS RÉCENTE pas encore envoyée, on la garde.
+    var modificationLocalePlusRecente = ficheLocale &&
+      ficheLocale.etatEnvoi === 'a_envoyer' &&
+      ficheLocale.modifieLe > ficheServeur.modifieLe;
+    if (modificationLocalePlusRecente) return;
+
+    if (ficheServeur.statut === 'SUPPRIMEE') {
+      supprimerFicheLocale(ficheServeur.id);
+    } else {
+      ficheServeur.etatEnvoi = 'envoyee';
+      enregistrerFicheLocale(ficheServeur);
+    }
+  });
+}
+
+/** Met à jour la pastille d'état en haut de l'écran. */
+function afficherEtatSynchro() {
+  var bouton = document.getElementById('bouton-synchro');
+  var enAttente = nombreDeFichesAEnvoyer();
+
+  if (synchroEnCours) {
+    bouton.textContent = '⟳ Envoi…';
+  } else if (!navigator.onLine && !MODE_DEMO) {
+    bouton.textContent = enAttente > 0 ? '⚠ Hors ligne · ' + enAttente : '⚠ Hors ligne';
+  } else if (enAttente > 0) {
+    bouton.textContent = '↑ ' + enAttente + ' à envoyer';
+  } else {
+    bouton.textContent = '✔ À jour';
+  }
+}
+
+// Synchronisation automatique quand le réseau revient, et toutes les 5 minutes
+window.addEventListener('online', function () { synchroniser(false); });
+window.addEventListener('offline', afficherEtatSynchro);
+setInterval(function () { synchroniser(false); }, 5 * 60 * 1000);
