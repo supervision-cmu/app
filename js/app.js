@@ -59,6 +59,10 @@ function demarrerApplication() {
   document.getElementById('nom-agent').textContent = agent.nom + ' · ' + agent.role;
   document.getElementById('barre-haut').hidden = false;
   document.getElementById('barre-bas').hidden = false;
+  document.getElementById('onglet-choix').hidden = !peutCreerFiche(); // pas d'onglet « Nouvelle fiche » pour un superviseur
+  // Libellés de la barre du bas selon le rôle
+  document.querySelector('#onglet-liste span').textContent = estSuperviseur() ? 'Fiches' : 'Mes fiches';
+  document.querySelector('#onglet-tableau span').textContent = estSuperviseur() ? 'À traiter' : 'Mon établissement';
   document.getElementById('info-version').textContent = 'Version ' + CONFIG.VERSION_APPLICATION;
   afficherEtatSynchro();
 
@@ -69,8 +73,10 @@ function demarrerApplication() {
     ficheModifiee = true;
     dessinerFormulaire();
     afficherMessage('Votre saisie en cours a été retrouvée.');
-  } else {
+  } else if (peutCreerFiche()) {
     afficherEcranChoix();
+  } else {
+    afficherTableauDeBord(); // un superviseur arrive directement sur le tableau de bord
   }
 }
 

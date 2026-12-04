@@ -124,19 +124,7 @@ textarea { min-height: 70px; resize: vertical; }
 .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
 .boutons .bouton { flex: 1; }
 
-/* ---------- Choix du service (grandes tuiles) ---------- */
-.tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.tuile {
-  text-align: left; padding: 14px; border-radius: var(--arrondi); cursor: pointer;
-  border: 2px solid var(--couleur-bordure); background: var(--couleur-carte); color: var(--couleur-texte);
-  font-size: 1rem;
-}
-.tuile strong { display: block; margin-bottom: 4px; }
-.tuile:hover { border-color: var(--couleur-accent); }
-.tuile.deja-faite { border-color: var(--couleur-ok); }
-
 /* ---------- Formulaire ---------- */
-.entete-fiche { position: sticky; top: 56px; z-index: 5; }
 .progression { height: 6px; background: var(--couleur-bordure); border-radius: 3px; margin-top: 8px; overflow: hidden; }
 .progression div { height: 100%; background: var(--couleur-accent); width: 0; }
 .question { padding: 14px 0; border-top: 1px solid var(--couleur-bordure); }
@@ -149,6 +137,9 @@ textarea { min-height: 70px; resize: vertical; }
 /* Non-conformité (règle de l'onglet Alertes) : fond teinté + bande à gauche + symbole et mot */
 .question.alerte-critique   { background: rgba(198,40,40,0.12); border-left: 4px solid var(--couleur-erreur);   padding-left: 10px; padding-right: 6px; }
 .question.alerte-importante { background: rgba(178,106,0,0.12); border-left: 4px solid var(--couleur-attente); padding-left: 10px; padding-right: 6px; }
+/* Deux questions colorées qui se suivent : un espace blanc les sépare, chaque bloc reste distinct */
+.question.alerte-critique, .question.alerte-importante,
+.ligne-reponse.alerte-critique, .ligne-reponse.alerte-importante { margin: 8px 0; border-radius: 6px; border-top: 0; }
 .question .texte-alerte { font-size: 0.9rem; font-weight: 700; margin-top: 8px; }
 .alerte-critique .texte-alerte   { color: var(--couleur-erreur); }
 .alerte-importante .texte-alerte { color: var(--couleur-attente); }
@@ -199,10 +190,6 @@ textarea { min-height: 70px; resize: vertical; }
 .non-conforme { color: var(--couleur-erreur); }
 
 /* ---------- Tableau de bord ---------- */
-.indicateurs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
-.indicateur { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); padding: 12px; }
-.indicateur .valeur { font-size: 1.7rem; font-weight: 800; }
-.indicateur .nom { font-size: 0.85rem; color: var(--couleur-texte-doux); }
 
 /* Graphique en barres horizontales : une ligne = libellé + barre + valeur */
 .barre-h { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 4px 10px; align-items: center; margin-bottom: 10px; }
@@ -210,12 +197,6 @@ textarea { min-height: 70px; resize: vertical; }
 .barre-h .fond { height: 12px; background: var(--couleur-fond); border-radius: 0 4px 4px 0; }
 .barre-h .plein { height: 100%; background: var(--couleur-accent); border-radius: 0 4px 4px 0; min-width: 2px; }
 .barre-h .val { font-size: 0.85rem; font-weight: 700; text-align: right; }
-
-/* Graphique en barres verticales (fiches par jour) */
-.barres-v { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid var(--couleur-bordure); }
-.barres-v .colonne { flex: 1; height: 100%; display: flex; align-items: flex-end; }
-.barres-v .colonne div { width: 100%; background: var(--couleur-accent); border-radius: 4px 4px 0 0; min-height: 0; }
-.axe-dates { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--couleur-texte-doux); margin-top: 4px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--couleur-bordure); }
@@ -237,13 +218,7 @@ body.vue-large main { max-width: 1240px; }
 @media (min-width: 900px) { .grille-tableau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .source-tableau { margin-top: -4px; }
 
-/* Alertes : groupes repliables ; la couleur est toujours accompagnée d'un symbole et d'un mot */
-.groupe-alerte { border-left: 4px solid var(--couleur-attente); padding: 6px 0 6px 10px; margin-bottom: 8px; }
-.groupe-alerte.niveau-critique { border-left-color: var(--couleur-erreur); }
-.groupe-alerte.niveau-info { border-left-color: var(--couleur-texte-doux); }
-.groupe-alerte summary { cursor: pointer; font-weight: 600; }
-.groupe-alerte ul { margin: 6px 0 0; padding-left: 18px; }
-.groupe-alerte li { margin: 4px 0; font-size: 0.9rem; }
+/* La couleur est toujours accompagnée d'un symbole et d'un mot */
 .etiquette-niveau { font-size: 0.75rem; font-weight: 800; color: var(--couleur-attente); }
 .niveau-critique .etiquette-niveau { color: var(--couleur-erreur); }
 .niveau-info .etiquette-niveau { color: var(--couleur-texte-doux); }
@@ -255,14 +230,6 @@ td.centre { text-align: center; font-weight: 700; }
 tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-bottom: 0; }
 
 /* ---------- Suivi des anomalies (version 1.2) ---------- */
-.carte-anomalies { border-top: 4px solid var(--couleur-principale); }
-.boutons-bascule { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
-.boutons-bascule button { border: 1px solid var(--couleur-bordure); background: var(--couleur-carte); color: var(--couleur-texte);
-  border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
-.boutons-bascule button.actif { background: var(--couleur-principale); border-color: var(--couleur-principale); color: #fff; }
-.boutons-bascule select { width: auto; margin: 0; padding: 8px; }
-.groupe-etab { border-top: 1px solid var(--couleur-bordure); padding: 8px 0; }
-.groupe-etab summary { cursor: pointer; font-weight: 700; }
 .liste-anomalies { list-style: none; margin: 6px 0 0; padding: 0; }
 .anomalie { border-left: 4px solid var(--couleur-attente); padding: 6px 0 6px 10px; margin: 6px 0; }
 .anomalie.niveau-critique { border-left-color: var(--couleur-erreur); }
@@ -273,9 +240,145 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .pastille-anomalies.critique { color: var(--couleur-erreur); }
 .etiquette-recurrent { font-size: 0.72rem; font-weight: 800; color: var(--couleur-erreur); border: 1px solid currentColor; border-radius: 999px; padding: 1px 6px; }
 /* Fond teinté selon la gravité, comme dans le formulaire (INFO reste sans fond) */
-.anomalie.niveau-critique, .groupe-alerte.niveau-critique   { background: rgba(198,40,40,0.12); padding-right: 6px; }
-.anomalie.niveau-important, .groupe-alerte.niveau-important { background: rgba(178,106,0,0.12); padding-right: 6px; }
+.anomalie.niveau-critique   { background: rgba(198,40,40,0.12); padding-right: 6px; }
+.anomalie.niveau-important { background: rgba(178,106,0,0.12); padding-right: 6px; }
 /* Détail d'une fiche (écran Fiches) : même fond sur la réponse non conforme */
 .ligne-reponse.alerte-critique   { background: rgba(198,40,40,0.12); border-left: 4px solid var(--couleur-erreur);   padding-left: 10px; padding-right: 6px; }
 .ligne-reponse.alerte-importante { background: rgba(178,106,0,0.12); border-left: 4px solid var(--couleur-attente); padding-left: 10px; padding-right: 6px; }
 .non-conforme-important { color: var(--couleur-attente); }
+
+/* =====================================================================
+   VERSION 1.7 : NOUVELLE INTERFACE (accueil, formulaire par sections,
+   récapitulatif, tableaux de bord agent et superviseur)
+   ===================================================================== */
+
+/* ---------- Petits éléments communs ---------- */
+.surtitre { display: block; margin: 18px 0 8px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--couleur-texte-doux); }
+.bouton-clair { background: transparent; color: inherit; padding: 8px 12px; }
+.badge { flex-shrink: 0; font-size: 0.78rem; font-weight: 700; border: 1px solid currentColor; border-radius: 999px; padding: 2px 8px; }
+.badge.critique { color: var(--couleur-erreur); }
+.badge.importante { color: var(--couleur-attente); }
+.badge.conforme { color: var(--couleur-ok); border-color: transparent; padding: 2px 0; }
+.puces { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.puce { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--couleur-bordure);
+  background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.puce.active { border: 2px solid var(--couleur-principale); font-weight: 700; color: var(--couleur-principale); }
+@media (prefers-color-scheme: dark) { .puce.active { border-color: var(--couleur-accent); color: var(--couleur-accent); } }
+
+/* ---------- Accueil « Ma visite » ---------- */
+.accueil-entete { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; }
+.accueil-entete strong { font-size: 1.35rem; }
+.carte-visite { background: var(--couleur-principale); color: #fff; border-radius: var(--arrondi); padding: 16px; margin-bottom: 12px; }
+.carte-visite .surtitre { margin: 0; color: #c9d6e8; }
+.carte-visite .petit { color: #dbe6f2; }
+.carte-visite strong { font-size: 1.15rem; }
+.carte-visite .progression { background: rgba(255,255,255,0.25); }
+.carte-visite .progression div { background: #7fd4b8; }
+.ligne-visite { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.ligne-visite:first-child { margin-top: 0; }
+.zone-changer { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); padding: 14px; margin-bottom: 12px; }
+.bouton-reprendre { min-height: 56px; text-align: left; }
+.liste-services { display: flex; flex-direction: column; gap: 8px; }
+.service { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; text-align: left; cursor: pointer;
+  border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; }
+.service.a-faire { border-style: dashed; }
+.service.en-cours { border: 2px solid var(--couleur-accent); }
+.pastille-etat { width: 32px; height: 32px; flex-shrink: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  font-size: 0.7rem; font-weight: 700; border: 2px solid var(--couleur-bordure); }
+.service.faite .pastille-etat { border: 0; background: rgba(10,125,44,0.14); color: var(--couleur-ok); font-size: 1rem; }
+.service.en-cours .pastille-etat { border: 0; background: rgba(37,125,224,0.14); color: var(--couleur-accent); }
+.texte-service { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.bouton-ligne { width: 100%; margin-top: 12px; text-align: left; }
+
+/* ---------- Formulaire par sections ---------- */
+.entete-fiche { position: sticky; top: 56px; z-index: 5; background: var(--couleur-carte); border: 1px solid var(--couleur-bordure);
+  border-radius: var(--arrondi); padding: 8px 12px 12px; margin-bottom: 12px; }
+.ligne-entete { display: flex; align-items: center; gap: 8px; }
+.bouton-retour { width: 44px; height: 44px; border: 0; background: none; font-size: 2rem; line-height: 1; color: var(--couleur-principale); cursor: pointer; }
+@media (prefers-color-scheme: dark) { .bouton-retour { color: var(--couleur-texte); } }
+.titre-fiche { flex: 1; display: flex; flex-direction: column; }
+.titre-fiche strong { font-size: 1.05rem; }
+.sauvegarde { color: var(--couleur-ok); }
+.etapes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
+.etape { display: flex; flex-direction: column; gap: 4px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer;
+  font: inherit; font-size: 0.75rem; color: var(--couleur-texte-doux); }
+.etape.active { color: var(--couleur-texte); font-weight: 700; }
+.barre-etape { display: block; height: 6px; border-radius: 3px; background: var(--couleur-bordure); overflow: hidden; }
+.barre-etape span { display: block; height: 100%; background: var(--couleur-accent); }
+.barre-etape span.complete { background: var(--couleur-ok); }
+.nom-etape { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titre-section { font-size: 1.25rem; margin: 4px 0 10px; }
+:where(.section-formulaire) .question { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi);
+  padding: 14px; margin-bottom: 10px; }
+.rappel-precedent { font-size: 0.82rem; color: var(--couleur-texte-doux); margin: -4px 0 8px; }
+.rappel-precedent.alerte { color: var(--couleur-erreur); font-weight: 600; }
+.actions-sur-place { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.bouton-suivant { width: 100%; border: 2px solid var(--couleur-principale); color: var(--couleur-principale); }
+@media (prefers-color-scheme: dark) { .bouton-suivant { border-color: var(--couleur-accent); color: var(--couleur-texte); } }
+
+/* ---------- Récapitulatif « Avant de valider » ---------- */
+.point-recap { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--arrondi); margin-bottom: 8px;
+  background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); }
+.point-recap > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.point-recap.critique { background: rgba(198,40,40,0.12); border-color: transparent; }
+.point-recap.importante { background: rgba(178,106,0,0.12); border-color: transparent; }
+.point-recap.critique strong { color: var(--couleur-erreur); }
+.point-recap.importante strong { color: var(--couleur-attente); }
+.point-recap.a-completer { border: 2px solid var(--couleur-attente); }
+.point-recap.en-ordre { color: var(--couleur-ok); font-weight: 600; }
+.resume-visite { margin-top: 12px; }
+.resume-visite pre { white-space: pre-wrap; font-family: inherit; font-size: 0.9rem; margin: 10px 0 0; }
+.deux-boutons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+
+/* ---------- Agent : « Mon établissement » ---------- */
+.onglets-gravite { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.onglet-gravite { min-height: 60px; border-radius: 10px; border: 1px solid var(--couleur-bordure); background: var(--couleur-carte);
+  color: var(--couleur-texte); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.onglet-gravite strong { font-size: 1.3rem; }
+.onglet-gravite span { font-size: 0.8rem; }
+.onglet-gravite.actif { border: 2px solid var(--couleur-principale); }
+@media (prefers-color-scheme: dark) { .onglet-gravite.actif { border-color: var(--couleur-accent); } }
+.onglet-gravite.niveau-critique strong, .niveau-critique.nombre { color: var(--couleur-erreur); }
+.onglet-gravite.niveau-important strong, .niveau-important.nombre { color: var(--couleur-attente); }
+.liste-compacte { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); overflow: hidden; }
+.ligne-anomalie { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; font: inherit;
+  color: var(--couleur-texte); background: none; border: 0; border-bottom: 1px solid var(--couleur-bordure); border-left: 5px solid var(--couleur-texte-doux); cursor: pointer; }
+.ligne-anomalie:last-child { border-bottom: 0; }
+.ligne-anomalie:disabled { cursor: default; color: var(--couleur-texte); }
+.ligne-anomalie.niveau-critique { border-left-color: var(--couleur-erreur); }
+.ligne-anomalie.niveau-important { border-left-color: var(--couleur-attente); }
+.anciennete { font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+.ligne-anomalie.niveau-critique .anciennete { color: var(--couleur-erreur); }
+.par-service td, .par-service th { padding: 8px 6px; }
+.reglees summary { cursor: pointer; font-weight: 600; color: var(--couleur-ok); }
+.reglees ul { margin: 8px 0 0; padding-left: 18px; }
+
+/* ---------- Superviseur : « À traiter » et réseau ---------- */
+.compteurs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.compteur { min-height: 64px; border-radius: 10px; border: 1px solid var(--couleur-bordure); background: var(--couleur-carte);
+  color: var(--couleur-texte); font: inherit; text-decoration: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px 4px; }
+.compteur strong { font-size: 1.35rem; }
+.compteur span { font-size: 0.75rem; line-height: 1.2; }
+.compteur.critique strong { color: var(--couleur-erreur); }
+.compteur.importante strong { color: var(--couleur-attente); }
+.compteur.actif { border: 2px solid var(--couleur-principale); }
+@media (prefers-color-scheme: dark) { .compteur.actif { border-color: var(--couleur-accent); } }
+.grille-superviseur { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.carte-a-traiter { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin-bottom: 10px; border-radius: var(--arrondi);
+  background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-left: 6px solid var(--couleur-texte-doux); }
+.carte-a-traiter.niveau-critique { border-left-color: var(--couleur-erreur); }
+.carte-a-traiter.niveau-important { border-left-color: var(--couleur-attente); }
+.carte-a-traiter .bouton { align-self: flex-start; margin-top: 4px; }
+.titre-carte { font-size: 1.05rem; }
+.a-remonter { font-size: 0.85rem; font-weight: 700; color: var(--couleur-principale); }
+@media (prefers-color-scheme: dark) { .a-remonter { color: var(--couleur-accent); } }
+.chiffres-reseau { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.chiffres-reseau div { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi);
+  padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.chiffres-reseau strong { font-size: 1.3rem; }
+.chiffres-reseau span { font-size: 0.78rem; color: var(--couleur-texte-doux); }
+.ligne-couverture { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px;
+  margin: 6px -8px 0; border-radius: 8px; background: rgba(178,106,0,0.10); }
+.a-relancer { font-weight: 700; color: var(--couleur-attente); white-space: nowrap; }

@@ -86,3 +86,30 @@ function estRepondue(reponse) {
   if (Array.isArray(v)) return v.length > 0;
   return v !== undefined && v !== null && v !== '';
 }
+
+/** « Jeudi 4 décembre » : la date du jour, en toutes lettres. */
+function dateDuJourEnClair() {
+  var texte = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+/** Horodatage ISO -> « 09:40 » (heure du téléphone). */
+function heureLisible(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/**
+ * Partage un texte : le téléphone propose WhatsApp, SMS, e-mail... (navigator.share).
+ * Sur un ordinateur sans partage, le texte est copié : il suffit de le coller.
+ */
+function partagerTexte(texte) {
+  if (navigator.share) {
+    navigator.share({ text: texte }).catch(function () {});   // annulé par l'utilisateur : rien à faire
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(texte).then(function () { afficherMessage('Texte copié : collez-le où vous voulez.'); });
+  } else {
+    afficherMessage('Partage impossible sur cet appareil.');
+  }
+}

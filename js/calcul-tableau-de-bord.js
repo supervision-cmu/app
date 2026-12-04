@@ -1,13 +1,10 @@
 /*
   =====================================================================
-  CALCUL DU TABLEAU DE BORD — FICHIER PARTAGÉ
+  CALCUL DU TABLEAU DE BORD
   =====================================================================
-  Ce fichier existe à DEUX endroits, avec un contenu IDENTIQUE :
-    - apps-script/6_CalculTableauDeBord.gs   : le serveur calcule sur
-      TOUTES les fiches du Google Sheet (vue superviseur en ligne) ;
-    - web/js/calcul-tableau-de-bord.js       : le téléphone calcule sur
-      SES fiches (vue agent, superviseur hors ligne, mode démo).
-  ⚠ Si vous le modifiez, recopiez-le aux deux endroits.
+  Tous les calculs se font sur le téléphone : le serveur envoie les
+  fiches brutes (action « donneesTableau »), ce fichier les transforme
+  en chiffres. Il n'a plus de copie côté serveur.
 
   Il ne fait QUE des calculs : il ne lit pas le Google Sheet et
   n'affiche rien. Il reçoit des fiches et renvoie des chiffres.
@@ -25,7 +22,7 @@
   SORTIE : un objet avec les rubriques du tableau de bord
     anomalies (le SUIVI DES DYSFONCTIONNEMENTS, rubrique principale),
     chiffresCles, alertes (visites / synchronisations), indicateurs,
-    parEtablissement, equipements, conformite, agents, evolution
+    parEtablissement, equipements, agents
 
   QU'EST-CE QU'UNE ANOMALIE ?
     - une réponse différente de la « Réponse attendue » d'une question OUI/NON
@@ -114,9 +111,7 @@ function calculerTableauDeBord(donnees) {
     e.anomaliesOuvertes = resultat.anomalies.ouvertes.filter(function (a) { return a.etabCode === e.code; }).length;
   });
   resultat.equipements = tdbEquipements(indicateurs, etablissements, derniere, questionsParId);
-  resultat.conformite = tdbConformite(fichesPeriode, config, questionsParId);
   resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, donnees.agents || [], donnees.contacts, aujourdhui);
-  resultat.evolution = tdbEvolution(fichesPeriode, debut, aujourdhui, jours, questionsParId);
   return resultat;
 }
 
@@ -129,7 +124,7 @@ function calculerTableauDeBord(donnees) {
  *   resume   : { ouvertes, critiques, nouvelles, resolues, delaiMoyenResolution }
  *  Une anomalie = { etabCode, etabNom, serviceCode, serviceNom, questionId, libelle, niveau, message,
  *                   statut ('OUVERTE' / 'RESOLUE'), debut, derniereConstatation, fin,
- *                   nbConstats, valeur, agent, resoluPar, jours }
+ *                   nbConstats, valeur, agent, ficheId, action, resoluPar, jours }
  * --------------------------------------------------------------------- */
 function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPeriode) {
   // Questions suivies comme ÉTAT : « Réponse attendue » ou règle d'alerte, sauf les règles de type EVENEMENT
@@ -166,6 +161,8 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
         anomalie.derniereConstatation = f.dateVisite;
         anomalie.valeur = constat.texte;
         anomalie.agent = f.agentNom;
+        anomalie.ficheId = f.id;                    // la fiche du dernier constat (pour l'ouvrir)
+        anomalie.action = (f.reponses[q.id] || {}).action || '';   // ce qui a été fait sur place
         anomalie.niveau = constat.niveau;
         anomalie.message = constat.message;
       } else if (anomalie) {                        // tout est rentré dans l'ordre : résolue
@@ -489,43 +486,6 @@ function tdbEquipements(indicateurs, etablissements, derniere, questionsParId) {
 }
 
 
-/* ---------------------------------------------------------------------
- *  6. CONFORMITÉ : par établissement, par service, points non conformes fréquents
- * --------------------------------------------------------------------- */
-function tdbConformite(fiches, config, questionsParId) {
-  // Par service
-  var parService = config.services.map(function (s) {
-    var taux = [];
-    fiches.forEach(function (f) {
-      if (f.serviceCode !== s.code) return;
-      var c = tdbConformiteFiche(f, questionsParId);
-      if (c !== null) taux.push(c);
-    });
-    return { code: s.code, nom: s.nom, conformite: tdbMoyenne(taux), nbFiches: taux.length };
-  }).filter(function (s) { return s.nbFiches > 0; });
-
-  // Points non conformes : pour chaque question avec « Réponse attendue »
-  var points = [];
-  config.questions.forEach(function (q) {
-    if (!q.reponseAttendue) return;
-    var total = 0, nonConformes = 0;
-    fiches.forEach(function (f) {
-      if (f.serviceCode !== q.service) return;
-      var texte = tdbTexte(f, q);
-      if (texte !== 'OUI' && texte !== 'NON') return;
-      total++;
-      if (texte !== q.reponseAttendue) nonConformes++;
-    });
-    if (nonConformes > 0) {
-      points.push({ id: q.id, libelle: q.libelle, service: q.service, nonConformes: nonConformes, total: total,
-                    pourcentage: Math.round(100 * nonConformes / total) });
-    }
-  });
-  points.sort(function (a, b) { return b.pourcentage - a.pourcentage || b.nonConformes - a.nonConformes; });
-
-  return { parService: parService, pointsNonConformes: points.slice(0, 10) };
-}
-
 
 /* ---------------------------------------------------------------------
  *  7. ACTIVITÉ DES AGENTS
@@ -562,38 +522,6 @@ function tdbActiviteAgents(fichesPeriode, fichesLieu, agents, contacts, aujourdh
     .sort(function (a, b) { return b.nbFiches - a.nbFiches || (a.nom < b.nom ? -1 : 1); });
 }
 
-
-/* ---------------------------------------------------------------------
- *  8. ÉVOLUTION : fiches et conformité par jour (période <= 31 jours) ou par semaine
- * --------------------------------------------------------------------- */
-function tdbEvolution(fiches, debut, aujourdhui, jours, questionsParId) {
-  var parSemaine = jours > 31;
-  var groupes = {};
-  var ordre = [];
-
-  // Prépare toutes les cases (même vides) pour un graphique continu, au plus 26 semaines
-  var premier = parSemaine ? tdbLundi(debut) : debut;
-  if (parSemaine && tdbJoursEntre(premier, aujourdhui) > 26 * 7) premier = tdbLundi(tdbDateMoinsJours(aujourdhui, 25 * 7));
-  for (var d = premier; d <= aujourdhui; d = tdbDateMoinsJours(d, parSemaine ? -7 : -1)) {
-    groupes[d] = { debut: d, nbFiches: 0, taux: [] };
-    ordre.push(d);
-  }
-
-  fiches.forEach(function (f) {
-    var cle = parSemaine ? tdbLundi(f.dateVisite) : f.dateVisite;
-    if (!groupes[cle]) return;
-    groupes[cle].nbFiches++;
-    var c = tdbConformiteFiche(f, questionsParId);
-    if (c !== null) groupes[cle].taux.push(c);
-  });
-
-  return {
-    unite: parSemaine ? 'semaine' : 'jour',
-    points: ordre.map(function (cle) {
-      return { debut: cle, nbFiches: groupes[cle].nbFiches, conformite: tdbMoyenne(groupes[cle].taux) };
-    })
-  };
-}
 
 
 /* ---------------------------------------------------------------------
@@ -681,8 +609,3 @@ function tdbJoursEntre(debut, fin) {
   return Math.round((Date.parse(fin + 'T00:00:00Z') - Date.parse(debut + 'T00:00:00Z')) / 86400000);
 }
 
-// Lundi de la semaine d'une date
-function tdbLundi(texte) {
-  var jourSemaine = new Date(texte + 'T00:00:00Z').getUTCDay(); // 0 = dimanche
-  return tdbDateMoinsJours(texte, (jourSemaine + 6) % 7);
-}

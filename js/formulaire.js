@@ -27,11 +27,18 @@
   Pendant la saisie, la fiche est sauvegardée automatiquement à chaque
   changement ('ficheEnCours'). Si l'application est fermée par erreur,
   la saisie est retrouvée au prochain démarrage.
+
+  Le formulaire s'affiche SECTION PAR SECTION (colonne « Sous-section »
+  de l'onglet Questions), avec une barre qui montre l'avancement de
+  chaque section. Après la dernière section : l'écran « Avant de
+  valider » (afficherRecap) résume les points à régler.
   =====================================================================
 */
 
 var ficheCourante = null;        // la fiche en cours de saisie
 var ficheModifiee = false;       // true dès que l'agent a changé quelque chose
+var sectionCourante = 0;         // numéro de la section affichée (0 = la première)
+var fichePrecedente = null;      // dernière fiche validée de ce service : rappel de ses réponses
 
 /**
  * Ouvre le formulaire.
@@ -50,48 +57,113 @@ function ouvrirFormulaire(idFiche, nouvelleFiche) {
   // On travaille sur une COPIE : la fiche enregistrée ne change qu'au clic sur « Valider »
   ficheCourante = JSON.parse(JSON.stringify(fiche));
   ficheModifiee = false;
-  dessinerFormulaire();
+  dessinerFormulaire(0);
 }
 
-/** Fabrique le HTML complet du formulaire et l'affiche. */
-function dessinerFormulaire() {
-  var f = ficheCourante;
-  var questions = questionsDuService(f.serviceCode);
-  var dejaValidee = (f.statut === 'VALIDEE');
+/**
+ * Les sections du formulaire : les questions regroupées par « Sous-section », dans l'ordre.
+ * [{ nom: 'Équipements', questions: [...] }, ...]. Sans sous-section : une seule section.
+ */
+function sectionsDuFormulaire() {
+  var sections = [];
+  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+    var nom = q.sousSection || 'Questions';
+    var derniere = sections[sections.length - 1];
+    if (!derniere || derniere.nom !== nom) sections.push({ nom: nom, questions: [] });
+    sections[sections.length - 1].questions.push(q);
+  });
+  return sections;
+}
 
-  // On mémorise l'établissement et la date : au retour, l'écran de choix sera déjà rempli
+/** Numéro de la section qui contient une question (pour y revenir depuis le récapitulatif). */
+function sectionDeLaQuestion(idQuestion) {
+  var sections = sectionsDuFormulaire();
+  for (var i = 0; i < sections.length; i++) {
+    if (sections[i].questions.some(function (q) { return q.id === idQuestion; })) return i;
+  }
+  return 0;
+}
+
+/**
+ * Fabrique le HTML complet du formulaire et l'affiche, ouvert sur la section « numeroSection ».
+ * Toutes les questions sont dans le formulaire ; seules celles de la section choisie sont visibles.
+ */
+function dessinerFormulaire(numeroSection) {
+  var f = ficheCourante;
+  var sections = sectionsDuFormulaire();
+  sectionCourante = Math.min(numeroSection || 0, sections.length - 1);
+  fichePrecedente = chercherFichePrecedente(f);
+
+  // On mémorise l'établissement et la date : au retour, l'écran « Ma visite » sera déjà rempli
   choixEtablissement = f.etabCode;
   choixDate = f.dateVisite;
 
   var html =
-    '<div class="carte entete-fiche">' +
-    '  <h2>' + echapper(f.serviceNom) + '</h2>' +
-    '  <div class="petit">' + echapper(f.etabNom) + ' · ' + dateLisible(f.dateVisite) + '</div>' +
-    '  <div class="petit" id="texte-progression"></div>' +
-    '  <div class="progression"><div id="barre-progression"></div></div>' +
-    '</div>' +
-    '<form id="formulaire" class="carte" oninput="quandLeFormulaireChange()" onchange="quandLeFormulaireChange()" onsubmit="return false">';
-
-  // Les questions, regroupées par « Sous-section » (titre affiché quand elle change)
-  var sousSectionPrecedente = '';
-  questions.forEach(function (q) {
-    if (q.sousSection && q.sousSection !== sousSectionPrecedente) {
-      html += '<h3 class="sous-section">' + echapper(q.sousSection) + '</h3>';
-    }
-    sousSectionPrecedente = q.sousSection;
-    html += htmlQuestion(q, f.reponses[q.id] || {});
+    '<div class="entete-fiche">' +
+    '  <div class="ligne-entete">' +
+    '    <button class="bouton-retour" onclick="quitterFormulaire()" aria-label="Retour">‹</button>' +
+    '    <div class="titre-fiche"><strong>' + echapper(f.serviceNom) + '</strong>' +
+    '      <span class="petit">' + echapper(f.etabNom) + ' · ' + questionsDuService(f.serviceCode).length + ' questions</span></div>' +
+    '    <span class="petit sauvegarde">✔ Sauvegardé</span>' +
+    '  </div>' +
+    '  <div class="etapes">';
+  sections.forEach(function (s, i) {
+    html += '<button class="etape' + (i === sectionCourante ? ' active' : '') + '" onclick="allerALaSection(' + i + ')">' +
+      '<span class="barre-etape"><span id="barre-etape-' + i + '"></span></span>' +
+      '<span class="nom-etape">' + echapper(s.nom) + ' <span id="compte-etape-' + i + '"></span></span></button>';
   });
+  html += '  </div></div>' +
+    '<h2 class="titre-section">' + echapper(sections[sectionCourante].nom) + '</h2>' +
+    '<form id="formulaire" oninput="quandLeFormulaireChange()" onchange="quandLeFormulaireChange()" onsubmit="return false">';
 
-  html += '</form>' +
-    '<div class="pied-formulaire">' +
-    '  <button class="bouton" onclick="annulerSaisie()">Annuler</button>' +
-    /* (dejaValidee ? '' : '  <button class="bouton" onclick="enregistrerFiche(false)">Brouillon</button>') + */
-    '  <button class="bouton bouton-principal" onclick="enregistrerFiche(true)">' + (dejaValidee ? 'Enregistrer' : 'Valider') + '</button>' +
+  sections.forEach(function (s, i) {
+    html += '<div class="section-formulaire"' + (i === sectionCourante ? '' : ' hidden') + '>';
+    s.questions.forEach(function (q) { html += htmlQuestion(q, f.reponses[q.id] || {}); });
+    html += '</div>';
+  });
+  html += '</form>';
+
+  // Le bouton du bas : section suivante, ou le récapitulatif après la dernière
+  html += '<div class="pied-formulaire">' + (sectionCourante < sections.length - 1
+    ? '<button class="bouton bouton-suivant" onclick="allerALaSection(' + (sectionCourante + 1) + ')">Section suivante : ' + echapper(sections[sectionCourante + 1].nom) + ' ›</button>'
+    : '<button class="bouton bouton-principal" onclick="afficherRecap()">Vérifier et valider ›</button>') +
     '</div>';
 
   document.getElementById('ecran-formulaire').innerHTML = html;
   afficherEcran('ecran-formulaire');
   mettreAJourAffichage(lireReponsesDuFormulaire());
+}
+
+/** Change de section : les réponses sont déjà dans ficheCourante, on redessine simplement. */
+function allerALaSection(numero) {
+  ficheCourante.reponses = lireReponsesDuFormulaire();
+  dessinerFormulaire(numero);
+}
+
+/** La dernière fiche validée du même établissement et du même service, avant celle-ci (ou null). */
+function chercherFichePrecedente(fiche) {
+  var precedentes = toutesLesFiches().filter(function (f) {
+    return f.id !== fiche.id && f.statut === 'VALIDEE' && f.etabCode === fiche.etabCode &&
+      f.serviceCode === fiche.serviceCode && f.dateVisite <= fiche.dateVisite;
+  }).sort(function (a, b) { return a.dateVisite < b.dateVisite ? 1 : -1; });
+  return precedentes.length > 0 ? precedentes[0] : null;
+}
+
+/**
+ * Rappel discret sous la question : la réponse de la fiche précédente (« Le 01/12 : OUI »).
+ * Si elle déclenchait une alerte, le rappel le dit (« En panne le 01/12 »).
+ * Rien n'est rempli à l'avance : l'agent répond pour aujourd'hui.
+ */
+function htmlRappelPrecedent(q) {
+  if (!fichePrecedente || !fichePrecedente.reponses[q.id]) return '';
+  var regles = tdbReglesParQuestion(configuration().alertes || []);
+  var constat = tdbConstat(fichePrecedente, q, regles[q.id]);
+  if (!constat) return '';
+  var date = dateLisible(fichePrecedente.dateVisite).substring(0, 5);
+  if (constat.anomalie && (constat.niveau === 'CRITIQUE' || constat.niveau === 'IMPORTANT')) {
+    return '<div class="rappel-precedent alerte">' + echapper(constat.message) + ' le ' + date + '</div>';
+  }
+  return '<div class="rappel-precedent">Le ' + date + ' : ' + echapper(constat.texte) + '</div>';
 }
 
 /** Fabrique le HTML d'UNE question selon son type. « r » est la réponse déjà saisie (ou {}). */
@@ -100,6 +172,7 @@ function htmlQuestion(q, r) {
   var html = '<div class="question" id="bloc-' + id + '">';
   html += '<div class="libelle">' + echapper(q.libelle) + (q.obligatoire ? ' <span class="obligatoire">*</span>' : '') + '</div>';
   if (q.aide) html += '<div class="aide">' + echapper(q.aide) + '</div>';
+  html += htmlRappelPrecedent(q);
 
   if (q.type === 'OUI_NON' || q.type === 'OUI_NON_NOMBRE') {
     html += '<div class="choix-oui-non">' +
@@ -149,6 +222,7 @@ function htmlQuestion(q, r) {
   }
 
   html += '<div class="texte-alerte" id="alerte-' + id + '" hidden></div>';
+  html += htmlActionsSurPlace(q, r);
   html += '<div class="texte-erreur" id="erreur-' + id + '"></div></div>';
   return html;
 }
@@ -168,6 +242,30 @@ function attributsMinMax(q) {
 
 function estChoixAutre(choix) {
   return /^autre/i.test(String(choix)); // commence par « Autre » (majuscule ou non)
+}
+
+/** Ce qui a été fait sur place, quand la réponse est CRITIQUE : un seul toucher, rien à écrire. */
+var ACTIONS_SUR_PLACE = ['Réparation demandée', 'Signalé au responsable', 'Rien de possible'];
+
+function htmlActionsSurPlace(q, r) {
+  var id = echapper(q.id);
+  var html = '<div class="actions-sur-place" id="actions-' + id + '" hidden><span class="petit">Sur place :</span>' +
+    '<input type="hidden" name="' + id + '_action" value="' + echapper(r.action) + '">';
+  ACTIONS_SUR_PLACE.forEach(function (action) {
+    html += '<button type="button" class="puce' + (r.action === action ? ' active' : '') + '" ' +
+      'onclick="choisirAction(\'' + id + '\', this)">' + echapper(action) + '</button>';
+  });
+  return html + '</div>';
+}
+
+/** Touche d'une puce : la choisit (ou la retire si elle était déjà choisie). */
+function choisirAction(idQuestion, bouton) {
+  var champ = document.getElementById('formulaire').elements[idQuestion + '_action'];
+  var dejaChoisie = bouton.classList.contains('active');
+  champ.value = dejaChoisie ? '' : bouton.textContent;
+  document.querySelectorAll('#actions-' + idQuestion + ' .puce').forEach(function (b) { b.classList.remove('active'); });
+  if (!dejaChoisie) bouton.classList.add('active');
+  quandLeFormulaireChange();
 }
 
 function afficherCommentaire(idQuestion) {
@@ -229,6 +327,9 @@ function lireReponsesDuFormulaire() {
       r.autre = champAutre.value.trim();
     }
 
+    var champAction = formulaire.elements[q.id + '_action'];
+    if (champAction && champAction.value) r.action = champAction.value;
+
     var champCommentaire = formulaire.elements[q.id + '_commentaire'];
     if (champCommentaire && champCommentaire.value.trim() !== '') {
       r.commentaire = champCommentaire.value.trim();
@@ -253,8 +354,6 @@ function contientChoixAutre(valeur) {
  */
 function mettreAJourAffichage(reponses) {
   var questions = questionsDuService(ficheCourante.serviceCode);
-  var nbVisibles = 0;
-  var nbRepondues = 0;
   // Règles de l'onglet Alertes, rangées par question : { 'Q7': règle, ... }
   var regles = tdbReglesParQuestion((configuration() || {}).alertes || []);
 
@@ -264,9 +363,7 @@ function mettreAJourAffichage(reponses) {
     document.getElementById('bloc-' + q.id).hidden = !visible;
     if (!visible) return;
 
-    nbVisibles++;
     if (estRepondue(reponses[q.id])) {
-      nbRepondues++;
       // La question vient d'être répondue : on efface son éventuel message d'erreur
       document.getElementById('bloc-' + q.id).classList.remove('en-erreur');
       document.getElementById('erreur-' + q.id).textContent = '';
@@ -279,9 +376,15 @@ function mettreAJourAffichage(reponses) {
     if (zoneAutre) zoneAutre.hidden = !contientChoixAutre(r.valeur);
   });
 
-  var pourcentage = nbVisibles ? Math.round(nbRepondues * 100 / nbVisibles) : 0;
-  document.getElementById('texte-progression').textContent = nbRepondues + ' / ' + nbVisibles + ' questions répondues';
-  document.getElementById('barre-progression').style.width = pourcentage + '%';
+  // Avancement de chaque section : « 2/4 » et sa petite barre
+  sectionsDuFormulaire().forEach(function (s, i) {
+    var visibles = s.questions.filter(function (q) { return questionVisible(q, reponses); });
+    var repondues = visibles.filter(function (q) { return estRepondue(reponses[q.id]); }).length;
+    document.getElementById('compte-etape-' + i).textContent = repondues + '/' + visibles.length;
+    var barre = document.getElementById('barre-etape-' + i);
+    barre.style.width = (visibles.length ? Math.round(repondues * 100 / visibles.length) : 100) + '%';
+    barre.classList.toggle('complete', repondues === visibles.length);
+  });
 }
 
 /**
@@ -300,6 +403,15 @@ function afficherNonConformite(q, reponses, regles) {
   bloc.classList.toggle('alerte-importante', niveau === 'IMPORTANT');
   zone.hidden = (niveau !== 'CRITIQUE' && niveau !== 'IMPORTANT');
   zone.textContent = zone.hidden ? '' : (niveau === 'CRITIQUE' ? '✖ CRITIQUE : ' : '⚠ IMPORTANT : ') + constat.message;
+
+  // Puces « Sur place » : seulement pour une réponse CRITIQUE. Sinon, on oublie le choix.
+  var actions = document.getElementById('actions-' + q.id);
+  actions.hidden = (niveau !== 'CRITIQUE');
+  if (actions.hidden && reponses[q.id] && reponses[q.id].action) {
+    delete reponses[q.id].action;
+    document.getElementById('formulaire').elements[q.id + '_action'].value = '';
+    actions.querySelectorAll('.puce').forEach(function (b) { b.classList.remove('active'); });
+  }
 }
 
 /** Une question est visible si elle n'a pas de condition, ou si sa condition est remplie. */
@@ -378,7 +490,8 @@ function verifierReponses(reponses) {
  *  valider = true  : contrôle des réponses, puis la fiche part dans la file d'envoi
  */
 async function enregistrerFiche(valider) {
-  var reponses = lireReponsesDuFormulaire();
+  // Depuis le récapitulatif, le formulaire n'est plus affiché : les réponses sont dans ficheCourante
+  var reponses = document.getElementById('formulaire') ? lireReponsesDuFormulaire() : ficheCourante.reponses;
 
   // On ne garde pas les réponses des questions cachées
   questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
@@ -392,6 +505,9 @@ async function enregistrerFiche(valider) {
   if (valider) {
     var erreurs = verifierReponses(reponses);
     if (erreurs.length > 0) {
+      // On revient à la section de la première question à compléter
+      ficheCourante.reponses = reponses;
+      dessinerFormulaire(sectionDeLaQuestion(erreurs[0].id));
       erreurs.forEach(function (e) {
         document.getElementById('bloc-' + e.id).classList.add('en-erreur');
         document.getElementById('erreur-' + e.id).textContent = e.message;
@@ -430,7 +546,22 @@ async function enregistrerFiche(valider) {
   afficherEcranChoix(); // retour au choix des services : l'agent enchaîne avec le service suivant
 }
 
-/** Bouton « Annuler ». */
+/**
+ * Flèche « Retour » : rien n'est perdu. Une fiche pas encore validée qui a des réponses est gardée
+ * en BROUILLON (le bouton « Reprendre » de l'accueil la rouvre). Une fiche déjà validée n'est
+ * jamais repassée en brouillon : ses modifications non enregistrées sont abandonnées (après confirmation).
+ */
+function quitterFormulaire() {
+  var reponses = lireReponsesDuFormulaire();
+  var aDesReponses = Object.keys(reponses).length > 0;
+  if (ficheCourante.statut !== 'VALIDEE' && aDesReponses) {
+    enregistrerFiche(false);
+    return;
+  }
+  annulerSaisie();
+}
+
+/** Abandon de la saisie (après confirmation s'il y a des changements). */
 function annulerSaisie() {
   if (ficheModifiee && !confirm('Abandonner les modifications non enregistrées ?')) return;
   effacerLocal('ficheEnCours');
@@ -451,4 +582,92 @@ function obtenirPosition() {
       { enableHighAccuracy: true, timeout: 10000 }
     );
   });
+}
+
+
+/* ---------------------------------------------------------------------
+ *  ÉCRAN « AVANT DE VALIDER » (récapitulatif)
+ * --------------------------------------------------------------------- */
+
+/**
+ * Les points à régler d'une fiche : les réponses qui déclenchent une règle CRITIQUE ou IMPORTANT
+ * de l'onglet Alertes, les critiques d'abord. [{ question, niveau, message, reponse }, ...]
+ */
+function pointsARegler(fiche) {
+  var regles = tdbReglesParQuestion(configuration().alertes || []);
+  var points = [];
+  questionsDuService(fiche.serviceCode).forEach(function (q) {
+    if (!regles[q.id] || !fiche.reponses[q.id]) return;
+    var constat = tdbConstat(fiche, q, regles[q.id]);
+    if (constat && constat.anomalie && (constat.niveau === 'CRITIQUE' || constat.niveau === 'IMPORTANT')) {
+      points.push({ question: q, niveau: constat.niveau, message: constat.message, reponse: fiche.reponses[q.id], texte: constat.texte });
+    }
+  });
+  return points.sort(function (a, b) { return a.niveau === b.niveau ? 0 : (a.niveau === 'CRITIQUE' ? -1 : 1); });
+}
+
+/** Affiche le récapitulatif : points à régler, résumé à partager, bouton « Valider la fiche ». */
+function afficherRecap() {
+  var reponses = lireReponsesDuFormulaire();
+  // Comme à l'enregistrement : on ne garde pas les réponses des questions cachées
+  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+    if (!questionVisible(q, reponses)) delete reponses[q.id];
+  });
+  ficheCourante.reponses = reponses;
+  var f = ficheCourante;
+  var points = pointsARegler(f);
+  var manquantes = verifierReponses(reponses).length;
+  // En ordre : les réponses sans aucune anomalie (même « à suivre »)
+  var enOrdre = Object.keys(reponses).filter(function (id) { return estRepondue(reponses[id]); }).length -
+    anomaliesDeLaFiche(f, configuration()).length;
+
+  var html =
+    '<div class="entete-fiche"><div class="ligne-entete">' +
+    '  <button class="bouton-retour" onclick="dessinerFormulaire(sectionCourante)" aria-label="Retour au formulaire">‹</button>' +
+    '  <div class="titre-fiche"><strong>Avant de valider</strong>' +
+    '    <span class="petit">' + echapper(f.serviceNom) + ' · ' + echapper(f.etabNom) + ' · ' + dateLisible(f.dateVisite) + '</span></div>' +
+    '</div></div>';
+
+  if (manquantes > 0) {
+    html += '<div class="point-recap a-completer"><div><strong>' + manquantes + ' question(s) à compléter</strong></div>' +
+      '<button class="lien-commentaire" onclick="enregistrerFiche(true)">Compléter</button></div>';
+  }
+  if (points.length > 0) {
+    html += '<h3 class="surtitre">Points à régler</h3>';
+    points.forEach(function (p) {
+      var critique = p.niveau === 'CRITIQUE';
+      html += '<div class="point-recap ' + (critique ? 'critique' : 'importante') + '"><div>' +
+        '<strong>' + (critique ? '✖ CRITIQUE' : '⚠ IMPORTANT') + ' · ' + echapper(p.message) + '</strong>' +
+        '<span class="petit">' + (p.reponse.action ? 'Sur place : ' + echapper(p.reponse.action.toLowerCase()) : 'Réponse : ' + echapper(p.texte)) + '</span></div>' +
+        '<button class="lien-commentaire" onclick="dessinerFormulaire(' + sectionDeLaQuestion(p.question.id) + ')">Modifier</button></div>';
+    });
+  }
+  html += '<div class="point-recap en-ordre">✔ ' + enOrdre + ' point' + (enOrdre > 1 ? 's' : '') + ' en ordre</div>';
+
+  html += '<div class="carte resume-visite"><strong>Résumé de la visite</strong>' +
+    '<pre id="texte-resume" hidden>' + echapper(resumeDeLaFiche(f, true)) + '</pre>' +
+    '<div class="deux-boutons"><button class="bouton" onclick="document.getElementById(\'texte-resume\').hidden = !document.getElementById(\'texte-resume\').hidden">Voir</button>' +
+    '<button class="bouton" onclick="partagerTexte(resumeDeLaFiche(ficheCourante, true))">Partager</button></div></div>';
+
+  html += '<div class="pied-formulaire"><button class="bouton bouton-principal" onclick="enregistrerFiche(true)">' +
+    (f.statut === 'VALIDEE' ? 'Enregistrer la fiche' : 'Valider la fiche') + '</button></div>';
+
+  document.getElementById('ecran-formulaire').innerHTML = html;
+  window.scrollTo(0, 0);
+}
+
+/**
+ * Le résumé d'une fiche en quelques lignes, à partager (WhatsApp, SMS...).
+ * avecEntete = true : commence par l'établissement et la date (résumé d'UNE fiche).
+ */
+function resumeDeLaFiche(fiche, avecEntete) {
+  var texte = avecEntete ? fiche.etabNom + ' · ' + dateLisible(fiche.dateVisite) + '\n' : '';
+  texte += fiche.serviceNom + ' : ';
+  var points = pointsARegler(fiche);
+  if (points.length === 0) return texte + 'tout est en ordre.\n';
+  texte += points.length + ' point(s) à régler\n';
+  points.forEach(function (p) {
+    texte += '- ' + p.niveau + ' : ' + p.message + (p.reponse.action ? ' (sur place : ' + p.reponse.action.toLowerCase() + ')' : '') + '\n';
+  });
+  return texte;
 }

@@ -196,6 +196,7 @@ function ouvrirDetail(id) {
       '<div class="ligne-reponse' + classeAlerte + '">' +
       '  <div class="q">' + echapper(q.libelle) + '</div>' +
       '  <div class="r">' + echapper(texteReponse(q, r)) + ' ' + marqueConformite(q, r, anomalies[q.id]) + '</div>' +
+      (r.action ? '<div class="c">Sur place : ' + echapper(r.action.toLowerCase()) + '</div>' : '') +
       (r.commentaire ? '<div class="c">« ' + echapper(r.commentaire) + ' »</div>' : '') +
       '</div>';
   });

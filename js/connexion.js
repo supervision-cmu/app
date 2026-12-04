@@ -102,6 +102,12 @@ function configuration() {
   return lireLocal('config', null);
 }
 
+/** Un SUPERVISEUR consulte et contrôle, il ne remplit pas de nouvelles fiches (un AGENT ou un ADMIN, oui). */
+function peutCreerFiche() {
+  var agent = agentConnecte();
+  return agent !== null && agent.role !== 'SUPERVISEUR';
+}
+
 /** Un superviseur ou un administrateur voit les fiches de tous les agents. */
 function estSuperviseur() {
   var agent = agentConnecte();
