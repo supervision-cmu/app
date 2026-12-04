@@ -339,16 +339,18 @@ function dessinerTableau(t, texteSource) {
   html += htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
   html += htmlChiffresCles(t.chiffresCles);
-  html += '<div class="grille-tableau">';
-  html += htmlIndicateursParFamille(t.indicateurs);
-  html += htmlConformite(t.conformite);
-  html += '</div>';
-  html += htmlEquipements(t.equipements);
-  html += htmlParEtablissement(t.parEtablissement, t.indicateurs);
-  html += '<div class="grille-tableau">';
-  if (estSuperviseur()) html += htmlActiviteAgents(t.agents);
-  html += htmlEvolution(t.evolution);
-  html += '</div>';
+  if (estSuperviseur()) {
+    html += '<div class="grille-tableau">';
+    html += htmlIndicateursParFamille(t.indicateurs);
+    //html += htmlConformite(t.conformite);
+    html += '</div>';
+    html += htmlEquipements(t.equipements);
+    html += htmlParEtablissement(t.parEtablissement, t.indicateurs);
+    html += '<div class="grille-tableau">';
+    html += htmlActiviteAgents(t.agents);
+    html += '</div>';
+  }
+  
 
   document.getElementById('tdb-contenu').innerHTML = html;
 }

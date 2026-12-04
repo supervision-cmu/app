@@ -189,8 +189,11 @@ function ouvrirDetail(id) {
   questionsDuService(f.serviceCode).forEach(function (q) {
     var r = f.reponses[q.id];
     if (!r) return; // question non répondue ou cachée
+    // Fond rouge (CRITIQUE) ou orange (IMPORTANT) si la réponse déclenche une règle de l'onglet Alertes
+    var niveau = anomalies[q.id] ? anomalies[q.id].niveau : '';
+    var classeAlerte = niveau === 'CRITIQUE' ? ' alerte-critique' : niveau === 'IMPORTANT' ? ' alerte-importante' : '';
     html +=
-      '<div class="ligne-reponse">' +
+      '<div class="ligne-reponse' + classeAlerte + '">' +
       '  <div class="q">' + echapper(q.libelle) + '</div>' +
       '  <div class="r">' + echapper(texteReponse(q, r)) + ' ' + marqueConformite(q, r, anomalies[q.id]) + '</div>' +
       (r.commentaire ? '<div class="c">« ' + echapper(r.commentaire) + ' »</div>' : '') +
@@ -220,8 +223,10 @@ function texteReponse(q, r) {
 /** « ✖ Anomalie… » pour une question en anomalie, « ✔ Conforme » pour une réponse attendue. */
 function marqueConformite(q, r, anomalie) {
   if (anomalie) {
-    var titre = anomalie.niveau === 'CRITIQUE' ? 'Anomalie critique' : 'Anomalie';
-    return '<span class="non-conforme petit">✖ ' + titre +
+    // Même mot et même symbole que dans le formulaire et le tableau de bord
+    var titre = anomalie.niveau === 'CRITIQUE' ? '✖ CRITIQUE' : anomalie.niveau === 'IMPORTANT' ? '⚠ IMPORTANT' : '✖ Anomalie';
+    var classe = anomalie.niveau === 'IMPORTANT' ? 'non-conforme-important' : 'non-conforme';
+    return '<span class="' + classe + ' petit">' + titre +
       (anomalie.message !== q.libelle ? ' : ' + echapper(anomalie.message) : '') + '</span>';
   }
   if (q.reponseAttendue && r.valeur === q.reponseAttendue) return '<span class="conforme petit">✔ Conforme</span>';

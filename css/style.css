@@ -146,6 +146,12 @@ textarea { min-height: 70px; resize: vertical; }
 .question .aide { font-size: 0.85rem; color: var(--couleur-texte-doux); margin: -4px 0 8px; }
 .question.en-erreur { background: rgba(198,40,40,0.06); border-left: 4px solid var(--couleur-erreur); padding-left: 10px; }
 .question .texte-erreur { color: var(--couleur-erreur); font-size: 0.85rem; margin-top: 6px; }
+/* Non-conformité (règle de l'onglet Alertes) : fond teinté + bande à gauche + symbole et mot */
+.question.alerte-critique   { background: rgba(198,40,40,0.12); border-left: 4px solid var(--couleur-erreur);   padding-left: 10px; padding-right: 6px; }
+.question.alerte-importante { background: rgba(178,106,0,0.12); border-left: 4px solid var(--couleur-attente); padding-left: 10px; padding-right: 6px; }
+.question .texte-alerte { font-size: 0.9rem; font-weight: 700; margin-top: 8px; }
+.alerte-critique .texte-alerte   { color: var(--couleur-erreur); }
+.alerte-importante .texte-alerte { color: var(--couleur-attente); }
 .sous-section { margin: 18px 0 4px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--couleur-texte-doux); }
 
 /* Boutons OUI / NON : ce sont de vrais boutons radio, simplement mis en forme */
@@ -164,8 +170,8 @@ textarea { min-height: 70px; resize: vertical; }
 .liste-choix input { width: 22px; height: 22px; margin: 0; flex: none; }
 .lien-commentaire { background: none; border: 0; color: var(--couleur-accent); padding: 8px 0 0; cursor: pointer; font-size: 0.9rem; }
 .pied-formulaire {
-  position: sticky; bottom: 70px; display: flex; gap: 8px;
-  background: var(--couleur-fond); padding: 10px 0;
+  display: flex; gap: 8px;
+  margin-top: 24px; padding: 10px 0;
 }
 .pied-formulaire .bouton { flex: 1; }
 
@@ -266,3 +272,10 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .pastille-anomalies { display: block; font-size: 0.8rem; font-weight: 700; color: var(--couleur-attente); margin-top: 2px; }
 .pastille-anomalies.critique { color: var(--couleur-erreur); }
 .etiquette-recurrent { font-size: 0.72rem; font-weight: 800; color: var(--couleur-erreur); border: 1px solid currentColor; border-radius: 999px; padding: 1px 6px; }
+/* Fond teinté selon la gravité, comme dans le formulaire (INFO reste sans fond) */
+.anomalie.niveau-critique, .groupe-alerte.niveau-critique   { background: rgba(198,40,40,0.12); padding-right: 6px; }
+.anomalie.niveau-important, .groupe-alerte.niveau-important { background: rgba(178,106,0,0.12); padding-right: 6px; }
+/* Détail d'une fiche (écran Fiches) : même fond sur la réponse non conforme */
+.ligne-reponse.alerte-critique   { background: rgba(198,40,40,0.12); border-left: 4px solid var(--couleur-erreur);   padding-left: 10px; padding-right: 6px; }
+.ligne-reponse.alerte-importante { background: rgba(178,106,0,0.12); border-left: 4px solid var(--couleur-attente); padding-left: 10px; padding-right: 6px; }
+.non-conforme-important { color: var(--couleur-attente); }

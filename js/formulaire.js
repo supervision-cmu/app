@@ -85,7 +85,7 @@ function dessinerFormulaire() {
   html += '</form>' +
     '<div class="pied-formulaire">' +
     '  <button class="bouton" onclick="annulerSaisie()">Annuler</button>' +
-    (dejaValidee ? '' : '  <button class="bouton" onclick="enregistrerFiche(false)">Brouillon</button>') +
+    /* (dejaValidee ? '' : '  <button class="bouton" onclick="enregistrerFiche(false)">Brouillon</button>') + */
     '  <button class="bouton bouton-principal" onclick="enregistrerFiche(true)">' + (dejaValidee ? 'Enregistrer' : 'Valider') + '</button>' +
     '</div>';
 
@@ -148,6 +148,7 @@ function htmlQuestion(q, r) {
       (aUnCommentaire ? '' : ' hidden') + '>' + echapper(r.commentaire) + '</textarea>';
   }
 
+  html += '<div class="texte-alerte" id="alerte-' + id + '" hidden></div>';
   html += '<div class="texte-erreur" id="erreur-' + id + '"></div></div>';
   return html;
 }
@@ -254,8 +255,11 @@ function mettreAJourAffichage(reponses) {
   var questions = questionsDuService(ficheCourante.serviceCode);
   var nbVisibles = 0;
   var nbRepondues = 0;
+  // Règles de l'onglet Alertes, rangées par question : { 'Q7': règle, ... }
+  var regles = tdbReglesParQuestion((configuration() || {}).alertes || []);
 
   questions.forEach(function (q) {
+    afficherNonConformite(q, reponses, regles);
     var visible = questionVisible(q, reponses);
     document.getElementById('bloc-' + q.id).hidden = !visible;
     if (!visible) return;
@@ -278,6 +282,24 @@ function mettreAJourAffichage(reponses) {
   var pourcentage = nbVisibles ? Math.round(nbRepondues * 100 / nbVisibles) : 0;
   document.getElementById('texte-progression').textContent = nbRepondues + ' / ' + nbVisibles + ' questions répondues';
   document.getElementById('barre-progression').style.width = pourcentage + '%';
+}
+
+/**
+ * Colore la question quand sa réponse déclenche une règle de l'onglet « Alertes » :
+ * fond rouge pour CRITIQUE, fond orange pour IMPORTANT, avec un symbole et le message de la règle.
+ * On réutilise tdbConstat (calcul-tableau-de-bord.js) : la question est jugée exactement
+ * comme dans le tableau de bord.
+ */
+function afficherNonConformite(q, reponses, regles) {
+  var bloc = document.getElementById('bloc-' + q.id);
+  var zone = document.getElementById('alerte-' + q.id);
+  var constat = regles[q.id] ? tdbConstat({ reponses: reponses }, q, regles[q.id]) : null;
+  var niveau = (constat && constat.anomalie) ? constat.niveau : '';
+
+  bloc.classList.toggle('alerte-critique', niveau === 'CRITIQUE');
+  bloc.classList.toggle('alerte-importante', niveau === 'IMPORTANT');
+  zone.hidden = (niveau !== 'CRITIQUE' && niveau !== 'IMPORTANT');
+  zone.textContent = zone.hidden ? '' : (niveau === 'CRITIQUE' ? '✖ CRITIQUE : ' : '⚠ IMPORTANT : ') + constat.message;
 }
 
 /** Une question est visible si elle n'a pas de condition, ou si sa condition est remplie. */

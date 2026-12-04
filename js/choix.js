@@ -27,7 +27,7 @@ function afficherEcranChoix() {
   etablissements.forEach(function (e) {
     var selectionne = (e.code === choixEtablissement) ? ' selected' : '';
     options += '<option value="' + echapper(e.code) + '"' + selectionne + '>' +
-      echapper(e.nom) + (e.district ? ' (' + echapper(e.district) + ')' : '') + '</option>';
+      echapper(e.nom) /* + (e.district ? ' (' + echapper(e.district) + ')' : '') */ + '</option>';
   });
 
   document.getElementById('ecran-choix').innerHTML =
