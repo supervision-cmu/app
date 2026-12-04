@@ -11,13 +11,14 @@
       colonne Etablissements de l'onglet Agents) ;
     - un SUPERVISEUR suit les anomalies de tous les centres.
 
-  D'où viennent les chiffres ?
-    - Avec Internet : le serveur calcule sur TOUTES les fiches que
-      l'utilisateur a le droit de voir (action « tableauDeBord »).
-      Le résultat est gardé sur le téléphone pour être revu hors ligne.
-    - Hors ligne : le dernier résultat du serveur, ou à défaut un calcul
-      sur les fiches présentes sur le téléphone.
-    - Mode démo : calcul sur les fiches du téléphone.
+  D'où viennent les chiffres ? TOUJOURS d'un calcul fait sur le téléphone, sur :
+    - les DONNÉES DU SERVEUR (action « donneesTableau ») : toutes les fiches que
+      l'utilisateur a le droit de voir, sous une forme compacte. Elles sont gardées
+      sur le téléphone (IndexedDB) ; ensuite, le serveur n'envoie plus que ce qui a changé ;
+    - PLUS les fiches du téléphone, même pas encore envoyées.
+    Avec ou sans réseau, les chiffres sont donc complets et tiennent compte des
+    dernières saisies. Le réseau ne sert qu'à recevoir les fiches des collègues.
+    Mode démo : calcul sur les fiches du téléphone.
 
   Rubriques affichées, dans l'ordre :
     1. suivi des anomalies (ouvertes / résolues)   2. alertes de suivi (visites, synchros)
@@ -29,81 +30,252 @@
 // Filtres choisis (gardés quand on change d'écran). '' = tous.
 var tdbFiltres = { jours: '30', service: '', etab: '', agent: '' };
 var tdbDernierResultat = null;   // dernier tableau affiché
-var tdbModeServeur = false;      // true si les chiffres viennent du serveur
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
 var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'INFO'
 
-/** Ouvre l'écran et lance le calcul (ou le chargement depuis le serveur). */
-function afficherTableauDeBord() {
+/** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
+async function afficherTableauDeBord() {
   afficherEcran('ecran-tableau');
   document.getElementById('ecran-tableau').innerHTML =
     '<h2>Tableau de bord</h2>' + htmlFiltresTableau() +
     '<div id="tdb-contenu"><p class="petit">Calcul en cours…</p></div>';
-
-  if (MODE_DEMO) {
-    calculerTableauLocal('Démonstration : calcul sur les fiches de ce téléphone.');
-  } else if (navigator.onLine) {
-    chargerTableauDepuisServeur();
-  } else {
-    afficherTableauHorsLigne();
-  }
+  await chargerDonneesGardees();
+  calculerEtAfficher();
+  actualiserDonneesTableau();
 }
 
-/** Après une synchronisation : on recalcule seulement si les chiffres sont locaux. */
+/** Après une synchronisation : les fiches du téléphone ont pu changer, celles du serveur aussi. */
 function rafraichirTableauDeBord() {
-  if (!tdbModeServeur) afficherTableauDeBord();
+  calculerEtAfficher();
+  actualiserDonneesTableau();
 }
 
-/** Chiffres calculés par le serveur sur toutes les fiches. */
-async function chargerTableauDepuisServeur() {
+/* ---------------------------------------------------------------------
+ *  LES DONNÉES : celles du serveur (gardées sur le téléphone) + les fiches du téléphone
+ * --------------------------------------------------------------------- */
+var tdbDonnees;                    // données du serveur gardées sur le téléphone (undefined = pas encore lues)
+var tdbFichesServeur = [];         // les mêmes, sous forme de fiches (refait seulement quand elles changent)
+var tdbEtatReseau = '';            // '' = à jour ; sinon « Actualisation en cours… », « Hors ligne. »...
+var tdbActualisationEnCours = false;
+
+/** Lit (une seule fois) les données du serveur gardées sur le téléphone. */
+async function chargerDonneesGardees() {
+  if (tdbDonnees !== undefined || MODE_DEMO || !agentConnecte()) return;
+  var codeAgent = agentConnecte().code;
+  var gardees = null;
+  try { gardees = await lireGrand('donneesTableau'); } catch (e) { /* stockage indisponible : on fera sans */ }
+  // Déconnexion pendant la lecture : on ne remet rien en mémoire
+  if (!agentConnecte() || agentConnecte().code !== codeAgent || tdbDonnees !== undefined) return;
+  // Données d'un autre utilisateur (téléphone prêté) : on les ignore
+  if (gardees && gardees.agentCode !== codeAgent) gardees = null;
+  tdbDonnees = gardees;
+  tdbFichesServeur = fichesDepuisDonnees(tdbDonnees);
+}
+
+/**
+ * Demande au serveur ce qui a changé depuis la dernière fois, et l'ajoute aux données gardées.
+ * Appelée à l'ouverture du tableau de bord, et après CHAQUE synchronisation réussie (synchronisation.js),
+ * même sur un autre écran : les données sont ainsi prêtes pour une consultation hors connexion.
+ */
+async function actualiserDonneesTableau() {
+  if (MODE_DEMO || tdbActualisationEnCours) return;
   var session = lireLocal('session', null);
+  if (!session) return;
+  var codeAgent = session.agent.code;          // pour reconnaître une déconnexion pendant l'attente
+  tdbActualisationEnCours = true;
+  await chargerDonneesGardees();               // sans elles, on rechargerait tout à chaque fois
+  if (!navigator.onLine) {
+    tdbActualisationEnCours = false;
+    tdbEtatReseau = 'Hors ligne. ';
+    if (ecranVisible() === 'ecran-tableau') redessinerTableau();
+    return;
+  }
+  tdbEtatReseau = 'Actualisation en cours… ';
+  if (ecranVisible() === 'ecran-tableau') redessinerTableau();
   try {
-    var reponse = await appelerServeur({
-      action: 'tableauDeBord', code: session.agent.code, jeton: session.jeton, filtres: tdbFiltres
-    });
+    // 5 minutes de marge : une fiche écrite pendant notre dernière lecture n'est pas perdue
+    var depuis = tdbDonnees ? new Date(Date.parse(tdbDonnees.horodatage) - 5 * 60000).toISOString() : '';
+    var reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: depuis }, 60);
     if (!reponse.ok) throw new Error(reponse.erreur);
-    // On garde le résultat pour pouvoir le revoir hors ligne
-    ecrireLocal('dernierTableau', { filtres: tdbFiltres, tableau: reponse.tableau, calculeLe: reponse.calculeLe });
-    tdbModeServeur = true;
-    dessinerTableau(reponse.tableau, 'Toutes les fiches du Google Sheet · calculé le ' + dateHeureLisible(reponse.calculeLe) + '.');
+    var anciennes = tdbDonnees;
+    // Signature différente (format, périmètre, questions utiles ou leur type, JOURS_TABLEAU,
+    // rechargement forcé) : les données gardées ne valent plus, on recharge tout.
+    // Les anciennes restent utilisées tant que les nouvelles ne sont pas arrivées.
+    if (anciennes && reponse.signature !== anciennes.signature) {
+      reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: '' }, 60);
+      if (!reponse.ok) throw new Error(reponse.erreur);
+      anciennes = null;
+    }
+    // Déconnexion (ou autre utilisateur) pendant l'attente : cette réponse ne le concerne pas
+    if (!agentConnecte() || agentConnecte().code !== codeAgent) { tdbActualisationEnCours = false; return; }
+    tdbDonnees = fusionnerDonnees(anciennes, reponse);
+    if (reponse.fiches.length > 0 || reponse.complet) tdbFichesServeur = fichesDepuisDonnees(tdbDonnees);
+    try { await ecrireGrand('donneesTableau', tdbDonnees); } catch (e) { /* pas de copie : seul l'hors-ligne en pâtit */ }
+    tdbEtatReseau = '';
   } catch (erreur) {
-    afficherTableauHorsLigne('Serveur injoignable (' + erreur.message + '). ');
+    tdbEtatReseau = 'Serveur injoignable (' + erreur.message + '). ';
   }
+  tdbActualisationEnCours = false;
+  if (ecranVisible() === 'ecran-tableau') calculerEtAfficher();
 }
 
-/** Sans réseau : dernier résultat du serveur pour les mêmes filtres, sinon calcul local. */
-function afficherTableauHorsLigne(prefixe) {
-  var dernier = lireLocal('dernierTableau', null);
-  if (dernier && JSON.stringify(dernier.filtres) === JSON.stringify(tdbFiltres)) {
-    tdbModeServeur = true;
-    dessinerTableau(dernier.tableau, (prefixe || 'Hors ligne. ') +
-      'Chiffres du serveur du ' + dateHeureLisible(dernier.calculeLe) + ' (non actualisés).');
-  } else {
-    calculerTableauLocal((prefixe || 'Hors ligne. ') +
-      'Calcul limité aux fiches présentes sur ce téléphone (' + configuration().params.joursHistorique + ' derniers jours).');
-  }
+/** Ajoute la réponse du serveur aux données gardées (nouvelles fiches, modifiées, supprimées). */
+function fusionnerDonnees(ancien, reponse) {
+  var donnees = ancien || { agentCode: agentConnecte().code, fiches: {}, noms: {} };
+  donnees.horodatage = reponse.horodatage;
+  donnees.colonnes = reponse.colonnes;
+  donnees.signature = reponse.signature;
+  donnees.agents = reponse.agents;
+  donnees.contacts = reponse.contacts;
+  Object.keys(reponse.noms).forEach(function (code) { donnees.noms[code] = reponse.noms[code]; });
+  reponse.fiches.forEach(function (ligne) {
+    if (ligne[6] === 'S') delete donnees.fiches[ligne[0]];   // fiche supprimée sur le serveur
+    else donnees.fiches[ligne[0]] = ligne;                   // nouvelle ou modifiée (même id = remplacée)
+  });
+  // On oublie les fiches devenues trop anciennes (paramètre JOURS_TABLEAU du Sheet)
+  var limite = tdbDateMoinsJours(aujourdhui(), configuration().params.joursTableau || 365);
+  Object.keys(donnees.fiches).forEach(function (id) {
+    if (donnees.fiches[id][1] < limite) delete donnees.fiches[id];
+  });
+  return donnees;
 }
 
-/** Calcul sur les fiches du téléphone, avec le même calcul que le serveur. */
-function calculerTableauLocal(texteSource) {
-  var fiches = fichesDuPerimetre(true);   // périmètre strict : mon établissement (voir liste.js)
-  // Liste des agents connus d'après les fiches (le serveur, lui, a la liste complète)
-  var agents = {};
-  fiches.forEach(function (f) { agents[f.agentCode] = { code: f.agentCode, nom: f.agentNom }; });
+/**
+ * Transforme les fiches COMPACTES du serveur en fiches normales (même forme que celles du téléphone).
+ * Compacte : [id, dateVisite, etabCode, serviceCode, agentCode, modifieLe, statut, n°colonne, valeur, ...]
+ */
+function fichesDepuisDonnees(donnees) {
+  if (!donnees) return [];
+  var config = configuration();
+  var questions = {}, etabs = {}, services = {};
+  config.questions.forEach(function (q) { questions[q.id] = q; });
+  config.etablissements.forEach(function (e) { etabs[e.code] = e.nom; });
+  config.services.forEach(function (s) { services[s.code] = s.nom; });
+  return Object.keys(donnees.fiches).map(function (id) {
+    var l = donnees.fiches[id];
+    var reponses = {};
+    for (var i = 7; i < l.length; i += 2) {
+      var idQuestion = donnees.colonnes[l[i]];
+      reponses[idQuestion] = reponseDepuisCompacte(l[i + 1], questions[idQuestion]);
+    }
+    return { id: l[0], dateVisite: l[1], etabCode: l[2], etabNom: etabs[l[2]] || l[2],
+             serviceCode: l[3], serviceNom: services[l[3]] || l[3],
+             agentCode: l[4], agentNom: donnees.noms[l[4]] || l[4],
+             modifieLe: l[5], statut: 'VALIDEE', reponses: reponses };
+  });
+}
 
+/** Inverse de valeurCompacte (serveur, fichier 7_TableauDeBord) : 5 -> { valeur: 'OUI', nombre: 5 }. */
+function reponseDepuisCompacte(valeur, q) {
+  if (q && q.type === 'OUI_NON_NOMBRE' && valeur !== 'NON') {
+    return { valeur: 'OUI', nombre: valeur === 'OUI' ? '' : valeur };
+  }
+  return { valeur: valeur };
+}
+
+/**
+ * Les fiches du calcul = celles du serveur + celles du téléphone.
+ * Pour une même fiche, la version la plus récente gagne (le téléphone peut avoir une
+ * modification pas encore envoyée). Brouillons exclus ; périmètre strict (voir liste.js).
+ */
+function fichesDuTableau() {
+  var parId = {};
+  tdbFichesServeur.forEach(function (f) { parId[f.id] = f; });
+  toutesLesFiches().forEach(function (f) {
+    if (f.statut === 'BROUILLON') return;
+    var connue = parId[f.id];
+    if (connue && connue.modifieLe > f.modifieLe) return;    // le serveur a une version plus récente
+    if (f.statut === 'SUPPRIMEE') delete parId[f.id];
+    else parId[f.id] = f;
+  });
+  return Object.keys(parId).map(function (id) { return parId[id]; })
+    .filter(function (f) { return ficheDansMonPerimetre(f, true); });
+}
+
+/** Calcule les chiffres (même calcul que le serveur) et les affiche. Rapide : pas de réseau. */
+function calculerEtAfficher() {
+  var fiches = fichesDuTableau();
+  // Agents : la liste complète du serveur (superviseurs), sinon ceux des fiches
+  var agents = (tdbDonnees && tdbDonnees.agents.length) ? tdbDonnees.agents : agentsDesFiches(fiches);
   var tableau = calculerTableauDeBord({
     fiches: fiches,
     config: configuration(),
     filtres: { jours: Number(tdbFiltres.jours), service: tdbFiltres.service, etab: tdbFiltres.etab, agent: tdbFiltres.agent },
     aujourdhui: aujourdhui(),
-    agents: Object.keys(agents).map(function (c) { return agents[c]; }),
-    contacts: null           // inconnu sur le téléphone : pas d'alerte SYNCHRO
+    agents: agents,
+    contacts: tdbDonnees ? tdbDonnees.contacts : null   // connu du serveur seulement : alerte SYNCHRO
   });
-  tdbModeServeur = false;
-  dessinerTableau(tableau, texteSource);
+  dessinerTableau(tableau, texteSourceTableau());
 }
 
+function agentsDesFiches(fiches) {
+  var agents = {};
+  fiches.forEach(function (f) { agents[f.agentCode] = { code: f.agentCode, nom: f.agentNom }; });
+  return Object.keys(agents).map(function (c) { return agents[c]; });
+}
+
+/** La phrase sous le titre : d'où viennent les chiffres, et de quand. */
+function texteSourceTableau() {
+  if (MODE_DEMO) return 'Démonstration : calcul sur les fiches de ce téléphone.';
+  var texte = tdbEtatReseau;
+  if (tdbDonnees) texte += 'Fiches du serveur reçues le ' + dateHeureLisible(tdbDonnees.horodatage);
+  else texte += 'Pas encore de données du serveur : fiches de ce téléphone seulement (' + configuration().params.joursHistorique + ' derniers jours)';
+  var nonEnvoyees = nombreDeFichesAEnvoyer();
+  if (nonEnvoyees) texte += ', plus ' + nonEnvoyees + ' fiche(s) de ce téléphone pas encore envoyée(s)';
+  return texte + '.';
+}
+
+
+/**
+ * Les FICHES BRUTES d'une période, pour construire son propre tableau de bord.
+ * debut, fin : '2026-11-01', '2026-11-30' (dates de visite, incluses).
+ * Renvoie { fiches, questions, etablissements, services } ; lance une erreur si le serveur refuse.
+ * Exemple : var donnees = await chargerFichesDepuisServeur('2026-11-01', '2026-11-30');
+ */
+async function chargerFichesDepuisServeur(debut, fin) {
+  var config = configuration();
+  if (MODE_DEMO) {
+    // Démonstration : pas de serveur, on prend les fiches de ce téléphone
+    return {
+      fiches: toutesLesFiches().filter(function (f) {
+        return f.statut !== 'SUPPRIMEE' && f.dateVisite >= debut && f.dateVisite <= fin;
+      }),
+      questions: config.questions, etablissements: config.etablissements, services: config.services
+    };
+  }
+  var session = lireLocal('session', null);
+  var reponse = await appelerServeur({
+    action: 'fiches', code: session.agent.code, jeton: session.jeton, debut: debut, fin: fin
+  });
+  if (!reponse.ok) throw new Error(reponse.erreur);
+  return reponse;
+}
+
+/**
+ * Période des filtres -> dates. { jours: '30' } -> { debut: '2026-11-05', fin: '2026-12-04' }
+ * 30 jours = aujourd'hui + les 29 jours précédents (même règle que l'écran et l'export CSV).
+ */
+function periodeDesFiltres(filtres) {
+  var fin = aujourdhui();                                          // ex. '2026-12-04'
+  var debut = tdbDateMoinsJours(fin, Number(filtres.jours) - 1);   // on recule de 29 jours
+  return { debut: debut, fin: fin };
+}
+
+/**
+ * Les fiches qui correspondent aux filtres de l'écran : période, puis service, établissement, agent.
+ * Exemple : var donnees = await chargerFichesDesFiltres();   ->   donnees.fiches
+ */
+async function chargerFichesDesFiltres() {
+  var periode = periodeDesFiltres(tdbFiltres);
+  var donnees = await chargerFichesDepuisServeur(periode.debut, periode.fin);
+  donnees.fiches = donnees.fiches.filter(function (f) {
+    return (!tdbFiltres.service || f.serviceCode === tdbFiltres.service) &&   // filtre vide = tout
+      (!tdbFiltres.etab || f.etabCode === tdbFiltres.etab) &&
+      (!tdbFiltres.agent || f.agentCode === tdbFiltres.agent);
+  });
+  return donnees;
+}
 
 /* ---------------------------------------------------------------------
  *  FILTRES
@@ -147,7 +319,7 @@ function optionTdb(valeur, libelle, valeurChoisie) {
 
 function changerFiltreTableau(nom, valeur) {
   tdbFiltres[nom] = valeur;
-  afficherTableauDeBord();
+  calculerEtAfficher();   // les données sont déjà sur le téléphone : recalcul immédiat, sans réseau
 }
 
 
@@ -162,7 +334,7 @@ function dessinerTableau(t, texteSource) {
     '<p class="petit source-tableau">' + echapper(texteSource) +
     ' Période : ' + dateLisible(t.periode.debut) + ' au ' + dateLisible(t.periode.fin) + '. ' +
     '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' +
-    (tdbModeServeur ? '' : ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter (CSV)</button>') + '</p>';
+    ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>';
 
   html += htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
@@ -267,7 +439,7 @@ function choisirVueAnomalies(vue) {
 
 /** Redessine avec les mêmes chiffres (changement d'affichage, sans nouveau calcul). */
 function redessinerTableau() {
-  if (tdbDernierResultat) dessinerTableau(tdbDernierResultat, tdbTexteSource);
+  if (tdbDernierResultat) dessinerTableau(tdbDernierResultat, texteSourceTableau());
 }
 
 /* --- 2. Alertes de suivi (visites, synchronisations) : affichées seulement s'il y en a --- */

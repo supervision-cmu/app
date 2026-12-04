@@ -99,3 +99,54 @@ function nettoyerAnciennesFiches() {
   });
   ecrireLocal('fiches', fichesParId);
 }
+
+
+/* ---------------------------------------------------------------------
+ *  GRAND STOCKAGE (IndexedDB) : pour les données du tableau de bord
+ * ---------------------------------------------------------------------
+ *  localStorage (ci-dessus) est limité à environ 5 Mo sur un téléphone : trop peu pour
+ *  les fiches de tous les établissements d'un superviseur sur un an. IndexedDB est la
+ *  « base de données » intégrée au navigateur : elle accepte beaucoup plus, et garde les
+ *  objets tels quels (pas besoin de JSON). Elle répond en différé, d'où « async / await ».
+ *  Une seule « table » (object store) nommée « donnees », rangée par clé, comme localStorage.
+ */
+function ouvrirBaseLocale() {
+  return new Promise(function (resoudre, rejeter) {
+    var demande = indexedDB.open('saisie-terrain', 1);
+    demande.onupgradeneeded = function () { demande.result.createObjectStore('donnees'); };  // la première fois
+    demande.onsuccess = function () { resoudre(demande.result); };
+    demande.onerror = function () { rejeter(demande.error); };
+  });
+}
+
+/** Lit une valeur du grand stockage (null si absente). */
+async function lireGrand(cle) {
+  var base = await ouvrirBaseLocale();
+  return new Promise(function (resoudre, rejeter) {
+    var demande = base.transaction('donnees', 'readonly').objectStore('donnees').get(cle);
+    demande.onsuccess = function () { resoudre(demande.result === undefined ? null : demande.result); };
+    demande.onerror = function () { rejeter(demande.error); };
+  });
+}
+
+/** Enregistre une valeur dans le grand stockage. */
+async function ecrireGrand(cle, valeur) {
+  var base = await ouvrirBaseLocale();
+  return new Promise(function (resoudre, rejeter) {
+    var transaction = base.transaction('donnees', 'readwrite');
+    transaction.objectStore('donnees').put(valeur, cle);
+    transaction.oncomplete = function () { resoudre(); };
+    transaction.onerror = function () { rejeter(transaction.error); };
+  });
+}
+
+/** Efface une valeur du grand stockage. */
+async function effacerGrand(cle) {
+  var base = await ouvrirBaseLocale();
+  return new Promise(function (resoudre, rejeter) {
+    var transaction = base.transaction('donnees', 'readwrite');
+    transaction.objectStore('donnees').delete(cle);
+    transaction.oncomplete = function () { resoudre(); };
+    transaction.onerror = function () { rejeter(transaction.error); };
+  });
+}

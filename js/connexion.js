@@ -76,6 +76,11 @@ function seDeconnecter() {
   effacerLocal('derniereSynchro');
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
+  effacerLocal('dernierTableau');              // ancienne copie du tableau de bord (versions 1.3)
+  effacerGrand('donneesTableau').catch(function () {});   // données du tableau de bord (IndexedDB)
+  tdbDonnees = undefined;                       // et leur copie en mémoire
+  tdbFichesServeur = [];
+  tdbActualisationEnCours = false;              // une mise à jour en cours pour l'ancien agent sera ignorée
   afficherEcranConnexion();
 }
 

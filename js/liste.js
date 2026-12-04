@@ -34,16 +34,21 @@ function aUnPerimetre() {
  * « strict » = true (tableau de bord) : seulement son établissement.
  */
 function fichesDuPerimetre(strict) {
-  var agent = agentConnecte();
-  var etabs = agent.etablissements || [];
   return toutesLesFiches().filter(function (f) {
     if (f.statut === 'SUPPRIMEE') return false;
-    var etabOk = etabs.length === 0 || etabs.indexOf(f.etabCode) >= 0;
-    if (estSuperviseur()) return etabOk;
-    if (strict && aUnPerimetre()) return etabOk;
-    if (f.agentCode === agent.code) return true;
-    return aUnPerimetre() && etabOk;
+    return ficheDansMonPerimetre(f, strict);   // la règle elle-même, juste en dessous
   });
+}
+
+/** La règle elle-même, pour UNE fiche (utilisée aussi par le tableau de bord). */
+function ficheDansMonPerimetre(f, strict) {
+  var agent = agentConnecte();
+  var etabs = agent.etablissements || [];
+  var etabOk = etabs.length === 0 || etabs.indexOf(f.etabCode) >= 0;
+  if (estSuperviseur()) return etabOk;
+  if (strict && aUnPerimetre()) return etabOk;
+  if (f.agentCode === agent.code) return true;
+  return aUnPerimetre() && etabOk;
 }
 
 function afficherListe() {

@@ -77,7 +77,12 @@ async function synchroniser(manuelle) {
         fiches: paquet.map(preparerPourEnvoi),
         depuis: heureDeReprise(),
         versionConfig: config ? config.version : ''
-      });
+      }, 60);   // 60 s au plus : l'écriture de 20 fiches peut être plus longue qu'une simple lecture
+
+      // Déconnexion pendant l'attente : la réponse concerne l'ancien agent, on n'écrit RIEN
+      // (sinon sa session et ses fiches seraient réécrites sur le téléphone après la déconnexion)
+      var sessionActuelle = lireLocal('session', null);
+      if (!sessionActuelle || sessionActuelle.agent.code !== session.agent.code) return;
 
       if (!reponse.ok) {
         if (reponse.erreur === 'SESSION_EXPIREE') {
@@ -108,6 +113,10 @@ async function synchroniser(manuelle) {
     delaiAvantNouvelEssai = 30;
     nettoyerAnciennesFiches();
     if (manuelle) afficherMessage('Synchronisation terminée ✔');
+    // Données du tableau de bord mises à jour en arrière-plan, quel que soit l'écran : elles seront
+    // prêtes pour une consultation hors connexion (seulement les changements : quelques Ko).
+    // Sur l'écran Tableau de bord, c'est rafraichirTableauDeBord (ci-dessous) qui s'en charge.
+    if (ecranVisible() !== 'ecran-tableau') actualiserDonneesTableau();
 
   } catch (erreur) {
     // Échec : on réessaiera plus tard, en attendant de plus en plus longtemps
@@ -175,8 +184,11 @@ function traiterResultatsEnvoi(resultats) {
 
 /** Range sur le téléphone les fiches reçues du serveur. */
 function integrerFichesDuServeur(fichesServeur) {
+  // UNE lecture et UNE écriture de la mémoire pour toutes les fiches reçues
+  // (et non une par fiche : avec des milliers de fiches, le téléphone se figeait plusieurs minutes).
+  var fichesParId = lireLocal('fiches', {});
   fichesServeur.forEach(function (ficheServeur) {
-    var ficheLocale = lireFiche(ficheServeur.id);
+    var ficheLocale = fichesParId[ficheServeur.id];
 
     // Règle : si le téléphone a une modification PLUS RÉCENTE pas encore envoyée, on la garde.
     var modificationLocalePlusRecente = ficheLocale &&
@@ -185,12 +197,13 @@ function integrerFichesDuServeur(fichesServeur) {
     if (modificationLocalePlusRecente) return;
 
     if (ficheServeur.statut === 'SUPPRIMEE') {
-      supprimerFicheLocale(ficheServeur.id);
+      delete fichesParId[ficheServeur.id];
     } else {
       ficheServeur.etatEnvoi = 'envoyee';
-      enregistrerFicheLocale(ficheServeur);
+      fichesParId[ficheServeur.id] = ficheServeur;
     }
   });
+  ecrireLocal('fiches', fichesParId);
 }
 
 /** Met à jour la pastille d'état en haut de l'écran. */
