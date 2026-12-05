@@ -313,15 +313,24 @@ function dessinerTableau(t, texteSource) {
 /* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
 function htmlSuiviAnomalies(a) {
   var r = a.resume;
+  // Les incidents récurrents comptent comme des situations ouvertes (et critiques s'ils sont de gravité CRITIQUE)
+  var ouvertes = r.ouvertes + a.recurrents.length;
+  var critiques = r.critiques + a.recurrents.filter(function (x) { return x.niveau === 'CRITIQUE'; }).length;
+  // Couleurs : seulement ce qui demande une action (rouge / orange) ou mérite d'être valorisé (vert)
+  var seuilDelai = Number(configuration().params.delaiResolutionJours) || 7;   // onglet Paramètres
+  var delai = r.delaiMoyenResolution;
   var html = '<div class="carte carte-anomalies"><h3>Suivi des anomalies</h3>' +
     '<div class="indicateurs">' +
-    // Les incidents récurrents comptent comme des situations ouvertes (et critiques s'ils sont de gravité CRITIQUE)
-    indicateur(r.ouvertes + a.recurrents.length, 'Anomalies ouvertes et incidents récurrents') +
-    indicateur(r.critiques + a.recurrents.filter(function (x) { return x.niveau === 'CRITIQUE'; }).length, 'dont critiques') +
-    indicateur(r.nouvelles, 'Nouvelles anomalies sur la période') +
-    indicateur(r.resolues, 'Anomalies résolues sur la période') +
-    indicateur(r.delaiMoyenResolution === null ? '–' : r.delaiMoyenResolution + ' j', 'Délai moyen de résolution') +
-    indicateur(r.incidents, 'Incidents sur la période' + (r.recurrents ? ' (' + r.recurrents + ' récurrents)' : '')) +
+    indicateur(ouvertes, 'Anomalies ouvertes et incidents récurrents',
+      critiques > 0 || a.recurrents.length > 0 ? 'alerte' : ouvertes > 0 ? 'attention' : '') +
+    indicateur(critiques, 'dont critiques', critiques > 0 ? 'alerte' : 'ok') +
+    // Plus de nouvelles que de résolues : la situation se dégrade
+    indicateur(r.nouvelles, 'Nouvelles anomalies sur la période', r.nouvelles > r.resolues ? 'attention' : '') +
+    indicateur(r.resolues, 'Anomalies résolues sur la période', r.resolues > 0 ? 'ok' : '') +
+    indicateur(delai === null ? '–' : delai + ' j', 'Délai moyen de résolution',
+      delai === null ? '' : delai > 2 * seuilDelai ? 'alerte' : delai > seuilDelai ? 'attention' : '') +
+    // Les incidents isolés sont normaux : seule la mention des récurrents est en rouge
+    indicateur(r.incidents, 'Incidents sur la période', '', r.recurrents ? '(' + r.recurrents + ' récurrent' + (r.recurrents > 1 ? 's' : '') + ')' : '') +
     '</div>';
 
   // Choix : ouvertes / résolues, et gravité
@@ -536,8 +545,15 @@ function htmlChiffresCles(c) {
   return html + '</div>';
 }
 
-function indicateur(valeur, nom) {
-  return '<div class="indicateur"><div class="valeur">' + echapper(valeur) + '</div><div class="nom">' + echapper(nom) + '</div></div>';
+/**
+ * Une carte « chiffre clé ».
+ * ton (facultatif) : 'alerte' (rouge), 'attention' (orange), 'ok' (vert) ou '' (neutre).
+ * mentionAlerte (facultatif) : un complément affiché en rouge après le nom, ex. « (3 récurrents) ».
+ * La couleur n'est jamais seule : le texte dit la même chose (daltoniens, impression).
+ */
+function indicateur(valeur, nom, ton, mentionAlerte) {
+  return '<div class="indicateur' + (ton ? ' ton-' + ton : '') + '"><div class="valeur">' + echapper(valeur) + '</div>' +
+    '<div class="nom">' + echapper(nom) + (mentionAlerte ? ' <span class="mention-alerte">' + echapper(mentionAlerte) + '</span>' : '') + '</div></div>';
 }
 
 /* --- 3. Indicateurs RATIO (barres en %) et TOTAL (tableau), regroupés par famille --- */

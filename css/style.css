@@ -195,6 +195,14 @@ textarea { min-height: 70px; resize: vertical; }
 .indicateur { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); padding: 12px; }
 .indicateur .valeur { font-size: 1.7rem; font-weight: 800; }
 .indicateur .nom { font-size: 0.85rem; color: var(--couleur-texte-doux); }
+/* Chiffres clés colorés : bande en haut et chiffre de la même couleur */
+.indicateur.ton-alerte { border-top: 4px solid var(--couleur-erreur); }
+.indicateur.ton-alerte .valeur { color: var(--couleur-erreur); }
+.indicateur.ton-attention { border-top: 4px solid var(--couleur-attente); }
+.indicateur.ton-attention .valeur { color: var(--couleur-attente); }
+.indicateur.ton-ok { border-top: 4px solid var(--couleur-ok); }
+.indicateur.ton-ok .valeur { color: var(--couleur-ok); }
+.mention-alerte { color: var(--couleur-erreur); font-weight: 700; }
 
 /* Graphique en barres horizontales : une ligne = libellé + barre + valeur */
 .barre-h { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 4px 10px; align-items: center; margin-bottom: 10px; }

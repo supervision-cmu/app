@@ -33,7 +33,8 @@ var CONFIG_DEMO = {
     delaiModificationJours: 7,
     captureGps: false,
     recurrenceFenetre: 5,
-    recurrenceSeuil: 3
+    recurrenceSeuil: 3,
+    delaiResolutionJours: 7
   },
   services: [
     { code: 'ACCUEIL', nom: 'Accueil', ordre: 1, description: 'Accueil et enregistrement des patients' },
