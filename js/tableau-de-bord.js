@@ -31,15 +31,14 @@
 var tdbFiltres = { jours: '30', service: '', etab: '', agent: '' };
 var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
-var tdbGravite = 'CRITIQUE';       // liste affichée : 'CRITIQUE', 'IMPORTANT', 'INFO', 'REMONTER' ou '' (toutes)
-var tdbToutAfficher = false;       // false = les 10 premières anomalies seulement
+var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
+var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'INFO'
 
 /** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
 async function afficherTableauDeBord() {
   afficherEcran('ecran-tableau');
-  // L'agent voit son établissement, sans filtres ; le superviseur voit ce qu'il y a « À traiter »
   document.getElementById('ecran-tableau').innerHTML =
-    (estSuperviseur() ? '<h2>À traiter</h2>' + htmlFiltresTableau() : '') +
+    '<h2>Tableau de bord</h2>' + htmlFiltresTableau() +
     '<div id="tdb-contenu"><p class="petit">Calcul en cours…</p></div>';
   await chargerDonneesGardees();
   calculerEtAfficher();
@@ -252,6 +251,15 @@ function htmlFiltresTableau() {
     .forEach(function (e) { html += optionTdb(e.code, e.nom, tdbFiltres.etab); });
   html += '</select>';
 
+  if (estSuperviseur()) {
+    // Agents : ceux du dernier résultat (liste complète du serveur), sinon ceux des fiches du téléphone
+    var agents = {};
+    if (tdbDernierResultat) tdbDernierResultat.agents.forEach(function (a) { agents[a.code] = a.nom; });
+    fichesVisibles().forEach(function (f) { agents[f.agentCode] = f.agentNom; });
+    html += '<select onchange="changerFiltreTableau(\'agent\', this.value)">' + optionTdb('', 'Tous les agents', tdbFiltres.agent);
+    Object.keys(agents).sort().forEach(function (code) { html += optionTdb(code, agents[code], tdbFiltres.agent); });
+    html += '</select>';
+  }
   return html + '</div>';
 }
 
@@ -272,246 +280,195 @@ function changerFiltreTableau(nom, valeur) {
 function dessinerTableau(t, texteSource) {
   tdbDernierResultat = t;
   tdbTexteSource = texteSource;
-  // D'où viennent les chiffres, et de quand : en haut pour le superviseur, en bas pour l'agent
-  var source =
+  var html =
     '<p class="petit source-tableau">' + echapper(texteSource) +
     ' Période : ' + dateLisible(t.periode.debut) + ' au ' + dateLisible(t.periode.fin) + '. ' +
     '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' +
     ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>';
-  var html = '';
 
+  html += htmlSuiviAnomalies(t.anomalies);
+  html += htmlAlertes(t.alertes);
+  html += htmlChiffresCles(t.chiffresCles);
   if (estSuperviseur()) {
-    html += source + htmlTableauSuperviseur(t);
-    html += '<div class="grille-tableau">' + htmlIndicateursParFamille(t.indicateurs) + '</div>';
+    html += '<div class="grille-tableau">';
+    html += htmlIndicateursParFamille(t.indicateurs);
+    html += '</div>';
     html += htmlEquipements(t.equipements);
-  } else {
-    html += htmlTableauAgent(t) + source;
+    html += htmlParEtablissement(t.parEtablissement, t.indicateurs);
+    html += '<div class="grille-tableau">';
+    html += htmlActiviteAgents(t.agents);
+    html += '</div>';
   }
+  
+
   document.getElementById('tdb-contenu').innerHTML = html;
 }
 
-/* --- AGENT : « Mon établissement » --- */
+/* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
+function htmlSuiviAnomalies(a) {
+  var r = a.resume;
+  var html = '<div class="carte carte-anomalies"><h3>Suivi des anomalies</h3>' +
+    '<div class="indicateurs">' +
+    // Les incidents récurrents comptent comme des situations ouvertes (et critiques s'ils sont de gravité CRITIQUE)
+    indicateur(r.ouvertes + a.recurrents.length, 'Anomalies ouvertes et incidents récurrents') +
+    indicateur(r.critiques + a.recurrents.filter(function (x) { return x.niveau === 'CRITIQUE'; }).length, 'dont critiques') +
+    indicateur(r.nouvelles, 'Nouvelles anomalies sur la période') +
+    indicateur(r.resolues, 'Anomalies résolues sur la période') +
+    indicateur(r.delaiMoyenResolution === null ? '–' : r.delaiMoyenResolution + ' j', 'Délai moyen de résolution') +
+    indicateur(r.incidents, 'Incidents sur la période' + (r.recurrents ? ' (' + r.recurrents + ' récurrents)' : '')) +
+    '</div>';
 
-/**
- * L'écran de l'agent : trois compteurs (critiques, importants, à suivre) qui servent d'onglets,
- * la liste des problèmes ouverts de la gravité choisie (les plus anciens d'abord),
- * le décompte par service et les problèmes réglés.
- */
-function htmlTableauAgent(t) {
-  var ouvertes = t.anomalies.ouvertes;
-  if (['CRITIQUE', 'IMPORTANT', 'INFO'].indexOf(tdbGravite) < 0) tdbGravite = 'CRITIQUE';
-  var config = configuration();
-  var noms = (agentConnecte().etablissements || []).map(function (code) {
-    var e = trouver(config.etablissements, 'code', code);
-    return e ? e.nom : code;
-  });
+  // Choix : ouvertes / résolues, et gravité
+  html += '<div class="boutons-bascule">' +
+    '<button class="' + (tdbVueAnomalies === 'ouvertes' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'ouvertes\')">Anomalies ouvertes et incidents récurrents (' + (r.ouvertes + a.recurrents.length) + ')</button>' +
+    '<button class="' + (tdbVueAnomalies === 'resolues' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'resolues\')">Anomalies résolues sur la période (' + r.resolues + ')</button>' +
+    '<button class="' + (tdbVueAnomalies === 'incidents' ? 'actif' : '') + '" onclick="choisirVueAnomalies(\'incidents\')">Incidents de la période (' + r.incidents + ')</button>';
 
-  var html = '<div class="accueil-entete"><span class="petit">Mon établissement</span>' +
-    '<strong>' + echapper(noms.join(', ') || 'Mes fiches') + '</strong></div>';
-
-  // Les trois compteurs-onglets
-  var niveaux = [['CRITIQUE', 'critique', 'critiques'], ['IMPORTANT', 'important', 'importants'], ['INFO', 'à suivre', 'à suivre']];
-  html += '<div class="onglets-gravite">';
-  niveaux.forEach(function (n) {
-    var nombre = ouvertes.filter(function (x) { return x.niveau === n[0]; }).length;
-    html += '<button class="onglet-gravite niveau-' + n[0].toLowerCase() + (tdbGravite === n[0] ? ' actif' : '') + '" ' +
-      'onclick="tdbGravite = \'' + n[0] + '\'; redessinerTableau()"><strong>' + nombre + '</strong><span>' + (nombre > 1 ? n[2] : n[1]) + '</span></button>';
-  });
+  // Onglet « Anomalies ouvertes et incidents récurrents » : les anomalies, puis les incidents récurrents
+  var source = tdbVueAnomalies === 'ouvertes' ? a.ouvertes.concat(a.recurrents) : tdbVueAnomalies === 'resolues' ? a.resolues : a.incidents;
+  // Le filtre de gravité n'apparaît que si la liste mélange plusieurs gravités (ou si un filtre est déjà choisi)
+  var gravites = {};
+  source.forEach(function (x) { gravites[x.niveau] = true; });
+  if (Object.keys(gravites).length > 1 || tdbGravite) {
+    html += '<select onchange="tdbGravite = this.value; redessinerTableau()">' +
+      optionTdb('', 'Toutes gravités', tdbGravite) + optionTdb('CRITIQUE', 'Critiques', tdbGravite) +
+      optionTdb('IMPORTANT', 'Importantes', tdbGravite) + optionTdb('INFO', 'À suivre', tdbGravite) + '</select>';
+  }
   html += '</div>';
 
-  // La liste de la gravité choisie, les plus anciennes d'abord
-  var liste = ouvertes.filter(function (x) { return x.niveau === tdbGravite; })
-    .sort(function (a, b) { return b.jours - a.jours; });
-  var titres = { CRITIQUE: 'Critiques', IMPORTANT: 'Importants', INFO: 'À suivre' };
-  html += '<h3 class="surtitre">' + titres[tdbGravite] + ', les plus anciens d\'abord</h3>';
+  var liste = source.filter(function (x) { return !tdbGravite || x.niveau === tdbGravite; });
   if (liste.length === 0) {
-    html += '<p class="conforme">✔ Rien en ce moment.</p>';
-  } else {
-    html += '<div class="liste-compacte">';
-    // Plusieurs établissements : on précise lequel sur chaque ligne
-    liste.forEach(function (x) { html += htmlLigneAnomalie(x, noms.length > 1); });
-    html += '</div>';
+    var vide = { ouvertes: 'Aucune anomalie ouverte ni incident récurrent.', resolues: 'Aucune anomalie résolue sur la période.',
+                 incidents: 'Aucun incident sur la période.' };
+    return html + '<p class="conforme">✔ ' + vide[tdbVueAnomalies] + '</p></div>';
   }
 
-  // Par service : critiques / importants / à suivre
-  var parService = {};
-  var services = [];
-  ouvertes.forEach(function (x) {
-    if (!parService[x.serviceNom]) { parService[x.serviceNom] = { CRITIQUE: 0, IMPORTANT: 0, INFO: 0 }; services.push(x.serviceNom); }
-    parService[x.serviceNom][x.niveau]++;
+  // Regroupement par établissement, en gardant l'ordre (les plus graves d'abord)
+  var groupes = [];
+  var parEtab = {};
+  liste.forEach(function (x) {
+    if (!parEtab[x.etabCode]) { parEtab[x.etabCode] = { nom: x.etabNom, liste: [] }; groupes.push(parEtab[x.etabCode]); }
+    parEtab[x.etabCode].liste.push(x);
   });
-  if (services.length > 0) {
-    html += '<h3 class="surtitre">Par service</h3><div class="carte"><table class="par-service">' +
-      '<tr><th></th><th class="nombre niveau-critique">Crit.</th><th class="nombre niveau-important">Imp.</th><th class="nombre">À suivre</th></tr>';
-    services.forEach(function (s) {
-      var c = parService[s];
-      html += '<tr><td>' + echapper(s) + '</td><td class="nombre niveau-critique">' + c.CRITIQUE + '</td>' +
-        '<td class="nombre niveau-important">' + c.IMPORTANT + '</td><td class="nombre">' + c.INFO + '</td></tr>';
-    });
-    html += '</table></div>';
-  }
 
-  // Ce qui a été réglé : ça montre que les constats servent à quelque chose
-  var reglees = t.anomalies.resolues;
-  if (reglees.length > 0) {
-    html += '<details class="carte reglees"><summary>✔ ' + reglees.length + ' point' + (reglees.length > 1 ? 's' : '') +
-      ' réglé' + (reglees.length > 1 ? 's' : '') + ' ces 30 derniers jours</summary><ul>';
-    reglees.forEach(function (x) {
-      html += '<li>' + echapper(x.message) + ' <span class="petit">· ' + echapper(x.serviceNom) + ' · ' + dateLisible(x.fin).substring(0, 5) + '</span></li>';
+  groupes.forEach(function (g, index) {
+    var critiques = g.liste.filter(function (x) { return x.niveau === 'CRITIQUE'; }).length;
+    var alerte = critiques || g.liste.some(function (x) { return x.type === 'INCIDENT' || x.recurrent; });
+    // Les 5 premiers établissements et ceux qui ont une anomalie critique sont dépliés
+    html += '<details class="groupe-etab"' + (index < 5 || alerte ? ' open' : '') + '><summary>' +
+      echapper(g.nom) + ' <span class="petit">— ' + htmlCompteGroupe(g.liste) + '</span></summary><ul class="liste-anomalies">';
+    var titreRecurrents = false;
+    // Onglet des ouvertes : un sous-titre « Anomalies ouvertes » avant les anomalies de l'établissement
+    if (tdbVueAnomalies === 'ouvertes' && g.liste.some(function (x) { return x.type !== 'INCIDENT'; })) {
+      html += '<li class="sous-titre-liste">Anomalies ouvertes</li>';
+    }
+    g.liste.forEach(function (x) {
+      if (tdbVueAnomalies === 'incidents') { html += htmlIncident(x); return; }
+      if (x.type === 'INCIDENT') {
+        // Sous les anomalies de l'établissement, un sous-titre puis ses incidents récurrents
+        if (!titreRecurrents) { html += '<li class="sous-titre-liste">Incidents récurrents</li>'; titreRecurrents = true; }
+        html += htmlIncidentRecurrent(x);
+        return;
+      }
+      var details = (x.statut === 'OUVERTE')
+        ? 'Depuis le ' + dateLisible(x.debut) + ' (' + x.jours + ' j) · constatée ' + x.nbConstats + ' fois · ' +
+          'dernier constat le ' + dateLisible(x.derniereConstatation) + ' par ' + x.agent
+        : 'Du ' + dateLisible(x.debut) + ' au ' + dateLisible(x.fin) + ' (' + x.jours + ' j) · résolue, constat de ' + x.resoluPar;
+      html += '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + '">' +
+        etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+        (x.message !== x.libelle ? '<div class="petit">' + echapper(x.libelle) + ' : ' + echapper(x.valeur) + '</div>' : '') +
+        '<div class="petit">' + echapper(details) + '</div></li>';
     });
     html += '</ul></details>';
-  }
-  return html;
+  });
+  return html + '</div>';
 }
-
-/** Une ligne compacte : problème, service (et ce qui a été fait sur place), ancienneté. */
-function htmlLigneAnomalie(x, avecEtablissement) {
-  var fiche = x.ficheId ? lireFiche(x.ficheId) : null;
-  var sousTitre = (avecEtablissement ? x.etabNom + ' · ' : '') + x.serviceNom + (x.action ? ' · ' + x.action.toLowerCase() : '');
-  return '<button class="ligne-anomalie niveau-' + x.niveau.toLowerCase() + '"' +
-    (fiche ? ' onclick="ouvrirDetail(\'' + echapper(x.ficheId) + '\')"' : ' disabled') + '>' +
-    '<span class="texte-service"><strong>' + echapper(x.message) + '</strong><span class="petit">' + echapper(sousTitre) + '</span></span>' +
-    '<span class="anciennete">' + x.jours + ' j</span></button>';
-}
-
-
-/* --- SUPERVISEUR : « À traiter » et vue du réseau --- */
 
 /**
- * L'écran du superviseur, centré sur les établissements (jamais sur les agents) :
- *  - quatre compteurs : critiques, importantes, établissements sans fiche récente, critiques à remonter ;
- *  - la liste « À traiter » de la gravité choisie, les plus anciennes d'abord ;
- *  - la vue du réseau : chiffres, tableau des établissements, couverture.
- * Sur un ordinateur, la liste et la vue du réseau sont côte à côte.
+ * Ce que contient un établissement, pour son en-tête, avec le détail par gravité :
+ *  - onglet des ouvertes : « 4 anomalies ouvertes (1 critique, 2 importantes, 1 à suivre) · 1 incident récurrent (important) » ;
+ *  - onglet des résolues : « 3 anomalies résolues (1 critique, 2 importantes) » ;
+ *  - onglet Incidents : « 5 types d'incidents (1 critique, 4 importants) · 13 incidents · dont 1 récurrent ».
  */
-function htmlTableauSuperviseur(t) {
-  var a = t.anomalies;
-  var critiques = a.ouvertes.filter(function (x) { return x.niveau === 'CRITIQUE'; });
-  var importantes = a.ouvertes.filter(function (x) { return x.niveau === 'IMPORTANT'; });
-  var aRemonter = critiques.filter(function (x) { return x.jours > 7; });
-  var sansFiche = t.parEtablissement.filter(function (e) { return !e.derniereVisite || joursDepuis(e.derniereVisite) > 14; });
-
-  var html = '<div class="compteurs">' +
-    compteur(critiques.length, 'critiques', 'CRITIQUE', 'critique') +
-    compteur(importantes.length, 'importantes', 'IMPORTANT', 'importante') +
-    '<a class="compteur" href="#couverture"><strong>' + sansFiche.length + '</strong><span>sans fiche récente</span></a>' +
-    compteur(aRemonter.length, 'à remonter', 'REMONTER', '') +
-    '</div>';
-
-  html += '<div class="grille-superviseur"><section>' + htmlATraiter(t, aRemonter) + '</section>' +
-    '<section>' + htmlReseau(t, sansFiche) + '</section></div>';
-  return html;
-}
-
-/** Un compteur cliquable : choisit la liste affichée dessous. */
-function compteur(nombre, libelle, gravite, classe) {
-  return '<button class="compteur ' + classe + (tdbGravite === gravite ? ' actif' : '') + '" ' +
-    'onclick="tdbGravite = \'' + gravite + '\'; tdbToutAfficher = false; redessinerTableau()">' +
-    '<strong>' + nombre + '</strong><span>' + libelle + '</span></button>';
-}
-
-/** La liste « À traiter » : cartes des anomalies ouvertes, les plus anciennes d'abord. */
-function htmlATraiter(t, aRemonter) {
-  var liste = tdbGravite === 'REMONTER' ? aRemonter
-    : t.anomalies.ouvertes.filter(function (x) { return !tdbGravite || x.niveau === tdbGravite; });
-  liste = liste.slice().sort(function (a, b) { return b.jours - a.jours; });
-
-  var puces = [['CRITIQUE', 'Critiques'], ['IMPORTANT', 'Importantes'], ['', 'Tout']];
-  var html = '<div class="puces">';
-  puces.forEach(function (p) {
-    html += '<button class="puce' + (tdbGravite === p[0] ? ' active' : '') + '" onclick="tdbGravite = \'' + p[0] + '\'; tdbToutAfficher = false; redessinerTableau()">' + p[1] + '</button>';
-  });
-  html += '</div>';
-
-  if (liste.length === 0) return html + '<p class="conforme">✔ Rien à traiter dans cette liste.</p>';
-  var visibles = tdbToutAfficher ? liste : liste.slice(0, 10);
-  visibles.forEach(function (x) {
-    var fiche = x.ficheId ? lireFiche(x.ficheId) : null;
-    html += '<article class="carte-a-traiter niveau-' + x.niveau.toLowerCase() + '">' +
-      '<div class="ligne-visite"><span class="etiquette-niveau niveau-' + x.niveau.toLowerCase() + '">' +
-      (x.niveau === 'CRITIQUE' ? 'CRITIQUE' : x.niveau === 'IMPORTANT' ? 'IMPORTANT' : 'À SUIVRE') + ' · ouverte depuis ' + x.jours + ' j</span>' +
-      (x.nbConstats >= 3 ? '<span class="etiquette-recurrent">RÉCURRENT</span>' : '') + '</div>' +
-      '<strong class="titre-carte">' + echapper(x.message) + '</strong>' +
-      '<span>' + echapper(x.etabNom) + ' · ' + echapper(x.serviceNom) + '</span>' +
-      '<span class="petit">Constatée ' + x.nbConstats + ' fois · dernière le ' + dateLisible(x.derniereConstatation).substring(0, 5) +
-      (x.action ? ' · sur place : ' + echapper(x.action.toLowerCase()) : '') + '</span>' +
-      (x.niveau === 'CRITIQUE' && x.jours > 7 ? '<span class="a-remonter">À remonter au district</span>' : '') +
-      (fiche ? '<button class="bouton" onclick="ouvrirDetail(\'' + echapper(x.ficheId) + '\')">Voir la dernière fiche</button>' : '') +
-      '</article>';
-  });
-  if (liste.length > visibles.length) {
-    html += '<button class="bouton" onclick="tdbToutAfficher = true; redessinerTableau()">Afficher les ' + (liste.length - visibles.length) + ' suivantes</button>';
+function htmlCompteGroupe(liste) {
+  function pluriel(n, mot) { return n + ' ' + mot.replace(/(\S+)/g, function (m) { return n > 1 ? m + 's' : m; }); }
+  // « (1 critique, 2 importantes, 1 à suivre) » ; feminin : true pour « anomalie »
+  function parGravite(elements, feminin) {
+    var morceaux = [];
+    [['CRITIQUE', 'critique'], ['IMPORTANT', feminin ? 'importante' : 'important']].forEach(function (n) {
+      var nb = elements.filter(function (x) { return x.niveau === n[0]; }).length;
+      if (nb) morceaux.push(pluriel(nb, n[1]));
+    });
+    var aSuivre = elements.filter(function (x) { return x.niveau === 'INFO'; }).length;
+    if (aSuivre) morceaux.push(aSuivre + ' à suivre');
+    return morceaux.length ? ' (' + morceaux.join(', ') + ')' : '';
   }
-  return html;
-}
-
-/** La vue du réseau : chiffres de la période, établissements, couverture, incidents. */
-function htmlReseau(t, sansFiche) {
-  var a = t.anomalies;
-  var avecFiches = t.parEtablissement.filter(function (e) { return e.nbFiches > 0; }).length;
-  var html = '<div class="chiffres-reseau">' +
-    '<div><strong>' + a.resume.nouvelles + '</strong><span>nouvelles sur la période</span></div>' +
-    '<div><strong>' + (a.resolues.length ? mediane(a.resolues.map(function (x) { return x.jours; })) + ' j' : '–') + '</strong>' +
-    '<span>délai médian de levée (' + a.resolues.length + ' levées)</span></div>' +
-    '<div><strong>' + avecFiches + ' / ' + t.parEtablissement.length + '</strong><span>établissements avec fiches</span></div>' +
-    '</div>';
-
-  // Établissements : les critiques d'abord, puis les importantes rapportées au nombre de fiches
-  var lignes = t.parEtablissement.map(function (e) {
-    var ouvertes = a.ouvertes.filter(function (x) { return x.etabCode === e.code; });
-    var crit = ouvertes.filter(function (x) { return x.niveau === 'CRITIQUE'; });
-    var imp = ouvertes.filter(function (x) { return x.niveau === 'IMPORTANT'; }).length;
-    return { e: e, crit: crit, parFiche: e.nbFiches ? imp / e.nbFiches : null };
-  }).sort(function (x, y) { return y.crit.length - x.crit.length || (y.parFiche || 0) - (x.parFiche || 0); });
-
-  html += '<div class="carte"><h3>Établissements</h3><div class="defilement"><table>' +
-    '<tr><th>Établissement</th><th>Critiques</th><th class="nombre">Importantes par fiche</th><th class="nombre">Fiches</th><th class="nombre">Conformité</th></tr>';
-  lignes.forEach(function (l) {
-    html += '<tr><td><strong>' + echapper(l.e.nom) + '</strong></td>' +
-      '<td>' + (l.crit.length ? '<strong class="non-conforme">' + l.crit.length + ' · ' + echapper(l.crit[0].message) + '</strong>' : '0') + '</td>' +
-      '<td class="nombre">' + (l.parFiche === null ? '–' : l.parFiche.toFixed(1).replace('.', ',')) + '</td>' +
-      '<td class="nombre">' + l.e.nbFiches + '</td>' +
-      '<td class="nombre">' + (l.e.conformite === null ? '–' : l.e.conformite + ' % <span class="petit">(' + l.e.nbFiches + ')</span>') + '</td></tr>';
-  });
-  html += '</table></div></div>';
-
-  // Couverture : les établissements dont on n'a pas de fiche depuis plus de 14 jours
-  html += '<div class="carte" id="couverture"><h3>Couverture</h3>' +
-    '<p>' + avecFiches + ' établissement' + (avecFiches > 1 ? 's' : '') + ' sur ' + t.parEtablissement.length + ' ont envoyé des fiches sur la période.</p>';
-  sansFiche.forEach(function (e) {
-    html += '<div class="ligne-couverture"><span><strong>' + echapper(e.nom) + '</strong><br><span class="petit">' +
-      (e.derniereVisite ? 'dernière fiche le ' + dateLisible(e.derniereVisite) : 'aucune fiche') + '</span></span>' +
-      '<span class="a-relancer">à relancer</span></div>';
-  });
-  html += '</div>';
-
-  // Incidents (règles de suivi EVENEMENT) de la période
-  if (a.incidents.length > 0) {
-    html += '<details class="carte"><summary><strong>Incidents de la période (' + a.incidents.length + ')</strong></summary><ul class="liste-anomalies">';
-    a.incidents.forEach(function (x) { html += htmlIncident(x); });
-    html += '</ul></details>';
+  if (tdbVueAnomalies === 'incidents') {
+    var nbRecurrents = liste.filter(function (x) { return x.recurrent; }).length;
+    return liste.length + (liste.length > 1 ? ' types d\'incidents' : ' type d\'incident') + parGravite(liste, false) +
+      ' · ' + pluriel(liste.reduce(function (s, x) { return s + x.nbIncidents; }, 0), 'incident') +
+      (nbRecurrents ? ' · dont ' + pluriel(nbRecurrents, 'récurrent') : '');
   }
-  return html;
+  if (tdbVueAnomalies === 'resolues') return pluriel(liste.length, 'anomalie résolue') + parGravite(liste, true);
+  var recurrents = liste.filter(function (x) { return x.type === 'INCIDENT'; });
+  var anomalies = liste.filter(function (x) { return x.type !== 'INCIDENT'; });
+  return [anomalies.length ? pluriel(anomalies.length, 'anomalie ouverte') + parGravite(anomalies, true) : '',
+          recurrents.length ? pluriel(recurrents.length, 'incident récurrent') + parGravite(recurrents, false) : '']
+    .filter(Boolean).join(' · ');
 }
 
-/** Médiane d'une liste de nombres : moins sensible qu'une moyenne à un cas très long. */
-function mediane(nombres) {
-  var tries = nombres.slice().sort(function (a, b) { return a - b; });
-  var milieu = Math.floor(tries.length / 2);
-  return tries.length % 2 ? tries[milieu] : Math.round((tries[milieu - 1] + tries[milieu]) / 2);
+/**
+ * Un incident récurrent, dans la liste des ouvertes : il garde sa gravité, fond et badge RÉCURRENT rouges.
+ * « 3 incidents sur les 5 dernières fiches », avec la frise de ces 5 fiches.
+ */
+function htmlIncidentRecurrent(x) {
+  var frise = x.fenetre.map(function (s) {
+    return '<span class="point-frise' + (s.incident ? ' plein' : '') + '" title="' + dateLisible(s.date) + (s.incident ? ' : incident' : ' : rien à signaler') + '"></span>';
+  }).join('');
+  var fiche = lireFiche(x.ficheId);
+  return '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + ' recurrent">' +
+    etiquetteNiveau(x.niveau) + ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span> <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+    '<div class="frise">' + frise + '</div>' +
+    '<div class="petit">' + x.nbConstats + ' incidents sur les ' + x.fenetre.length + ' dernières fiches · depuis le ' + dateLisible(x.debut) +
+    ' · dernier le ' + dateLisible(x.derniereConstatation) + '</div>' +
+    (fiche ? '<button class="lien-commentaire" onclick="ouvrirDetail(\'' + echapper(x.ficheId) + '\')">Voir la dernière fiche</button>' : '') + '</li>';
 }
 
-/** Un groupe d'incidents (suivi EVENEMENT) : combien de jours, sur combien de visites, total, dates. */
+/**
+ * Un groupe d'incidents (suivi EVENEMENT), sur une ligne qu'on peut déplier :
+ *  - une frise : un point par fiche de la période (plein = incident), les 20 dernières ;
+ *  - « 4 fiches sur 5 (80 %) · nombre déclaré : 14 · dernier le 04/12 · 2 fiches sans incident depuis » ;
+ *  - RÉCURRENT, badge et fond rouges (la gravité ne change pas), si l'incident est récurrent en ce moment
+ *    (3 incidents sur les 5 dernières fiches, voir tdbIncidentsRecurrents) ;
+ *  - déplié : les fiches concernées, qu'on ouvre d'un toucher.
+ */
 function htmlIncident(x) {
-  var details = x.nbIncidents + ' jour' + (x.nbIncidents > 1 ? 's' : '') + ' sur ' + x.nbVisites + ' visite' + (x.nbVisites > 1 ? 's' : '') +
-    (x.total ? ' · ' + x.total.toLocaleString('fr-FR') + ' au total' : '') +
-    ' · dernier le ' + dateLisible(x.dernier);
-  var dates = x.dates.map(function (d) { return dateLisible(d).substring(0, 5); }).join(', ');
-  return '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + '">' +
+  var part = Math.round(x.nbIncidents * 100 / x.nbVisites);
+  var sansIncidentDepuis = 0;
+  for (var i = x.suite.length - 1; i >= 0 && !x.suite[i].incident; i--) sansIncidentDepuis++;
+
+  var frise = (x.suite.length > 20 ? '<span class="petit">… </span>' : '') + x.suite.slice(-20).map(function (s) {
+    return '<span class="point-frise' + (s.incident ? ' plein' : '') + '" title="' + dateLisible(s.date) + (s.incident ? ' : incident' : ' : rien à signaler') + '"></span>';
+  }).join('');
+
+  var details = x.nbIncidents + ' fiche' + (x.nbIncidents > 1 ? 's' : '') + ' sur ' + x.nbVisites + ' (' + part + ' %)' +
+    (x.total ? ' · nombre déclaré : ' + x.total.toLocaleString('fr-FR') : '') +
+    ' · dernier le ' + dateLisible(x.dernier).substring(0, 5) +
+    (sansIncidentDepuis ? ' · ' + sansIncidentDepuis + ' fiche' + (sansIncidentDepuis > 1 ? 's' : '') + ' sans incident depuis' : '');
+
+  // Les fiches concernées : un bouton si la fiche est sur ce téléphone, sinon la date seule
+  var fiches = x.suite.filter(function (s) { return s.incident; }).map(function (s) {
+    var date = dateLisible(s.date).substring(0, 5);
+    return lireFiche(s.ficheId) ? '<button class="puce" onclick="ouvrirDetail(\'' + echapper(s.ficheId) + '\')">' + date + '</button>' : '<span class="puce">' + date + '</span>';
+  }).join(' ');
+
+  // Un incident récurrent garde sa gravité ; le fond et le badge RÉCURRENT passent en rouge
+  return '<li class="incident niveau-' + echapper(x.niveau.toLowerCase()) + (x.recurrent ? ' recurrent' : '') + '"><details><summary>' +
     etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
     (x.recurrent ? ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span>' : '') +
-    '<div class="petit">' + echapper(details) + '</div>' +
-    '<div class="petit">Dates : ' + echapper(dates) + '</div></li>';
+    '<div class="frise">' + frise + '</div>' +
+    '<div class="petit">' + echapper(details) + '</div></summary>' +
+    '<div class="fiches-incident"><span class="petit">Fiches concernées :</span> ' + fiches + '</div></details></li>';
 }
 
 /** « ✖ CRITIQUE », « ⚠ IMPORTANT », « ℹ À SUIVRE » : la couleur est toujours accompagnée d'un symbole et d'un mot. */
@@ -520,9 +477,61 @@ function etiquetteNiveau(niveau) {
   return '<span class="etiquette-niveau niveau-' + echapper(niveau.toLowerCase()) + '">' + texte + '</span>';
 }
 
+function choisirVueAnomalies(vue) {
+  tdbVueAnomalies = vue;
+  redessinerTableau();
+}
+
 /** Redessine avec les mêmes chiffres (changement d'affichage, sans nouveau calcul). */
 function redessinerTableau() {
   if (tdbDernierResultat) dessinerTableau(tdbDernierResultat, texteSourceTableau());
+}
+
+/* --- 2. Alertes de suivi (visites, synchronisations) : affichées seulement s'il y en a --- */
+function htmlAlertes(alertes) {
+  if (alertes.length === 0) return '';
+  // Regroupement : { 'Lecteur FAMOCO en panne': [alerte, alerte...] } en gardant l'ordre (gravité)
+  var groupes = [];
+  var parMessage = {};
+  alertes.forEach(function (a) {
+    if (!parMessage[a.message]) {
+      parMessage[a.message] = { niveau: a.niveau, message: a.message, liste: [] };
+      groupes.push(parMessage[a.message]);
+    }
+    parMessage[a.message].liste.push(a);
+  });
+
+  var html = '<div class="carte"><h3>Alertes de suivi (' + alertes.length + ')</h3>';
+  groupes.forEach(function (g) {
+    var critique = (g.niveau === 'CRITIQUE');
+    html += '<details class="groupe-alerte niveau-' + echapper(g.niveau.toLowerCase()) + '"' + (critique ? ' open' : '') + '>' +
+      '<summary><span class="etiquette-niveau">' + (critique ? '✖ CRITIQUE' : g.niveau === 'INFO' ? 'ℹ INFO' : '⚠ IMPORTANT') + '</span> ' +
+      echapper(g.message) + ' <span class="petit">(' + g.liste.length + ')</span></summary><ul>';
+    g.liste.forEach(function (a) {
+      html += '<li><strong>' + echapper(a.etablissement || a.agent) + '</strong>' +
+        (a.service ? ' · ' + echapper(a.service) : '') +
+        (a.date ? ' · ' + dateLisible(a.date) : '') +
+        (a.etablissement && a.agent ? ' · ' + echapper(a.agent) : '') +
+        ' <span class="petit">— ' + echapper(a.detail) + '</span></li>';
+    });
+    html += '</ul></details>';
+  });
+  return html + '</div>';
+}
+
+/* --- 2. Chiffres clés --- */
+function htmlChiffresCles(c) {
+  var html = '<div class="indicateurs">' +
+    indicateur(c.nbFiches, 'Fiches validées') +
+    indicateur(c.nbEtablissementsVisites + ' / ' + c.nbEtablissements, 'Établissements visités') +
+    indicateur(c.conformiteMoyenne === null ? '–' : c.conformiteMoyenne + ' %', 'Conformité moyenne');
+  if (estSuperviseur()) html += indicateur(c.nbAgentsActifs, 'Agents actifs');
+  html += indicateur(nombreDeFichesAEnvoyer(), 'Fiches à envoyer (ce téléphone)');
+  return html + '</div>';
+}
+
+function indicateur(valeur, nom) {
+  return '<div class="indicateur"><div class="valeur">' + echapper(valeur) + '</div><div class="nom">' + echapper(nom) + '</div></div>';
 }
 
 /* --- 3. Indicateurs RATIO (barres en %) et TOTAL (tableau), regroupés par famille --- */
@@ -584,6 +593,42 @@ function htmlEquipements(eq) {
   html += '<tr class="ligne-total"><td>Conformes / relevés</td>';
   eq.colonnes.forEach(function (c) { html += '<td class="centre">' + (c.connus ? c.ok + '/' + c.connus : '–') + '</td>'; });
   return html + '</tr></table></div></div>';
+}
+
+/* --- 5. Par établissement : fiches, dernière visite, conformité, ratios --- */
+function htmlParEtablissement(lignes, indicateurs) {
+  var ratios = indicateurs.filter(function (i) { return i.type === 'RATIO'; });
+  var html = '<div class="carte"><h3>Par établissement</h3><div class="defilement"><table>' +
+    '<tr><th>Établissement</th><th class="nombre">Anomalies ouvertes et incidents récurrents</th><th class="nombre">Fiches</th><th>Dernière visite</th><th class="nombre">Conformité</th>';
+  ratios.forEach(function (i) { html += '<th class="nombre col-etroite">' + echapper(i.libelle) + '</th>'; });
+  html += '</tr>';
+  lignes.forEach(function (e) {
+    html += '<tr><td>' + echapper(e.nom) + '</td>' +
+      '<td class="nombre">' + (e.anomaliesOuvertes ? '<strong class="non-conforme">' + e.anomaliesOuvertes + '</strong>' : '0') + '</td>' +
+      '<td class="nombre">' + e.nbFiches + '</td>' +
+      '<td>' + (e.derniereVisite ? dateLisible(e.derniereVisite) : '<span class="non-conforme">jamais</span>') + '</td>' +
+      '<td class="nombre">' + (e.conformite === null ? '–' : e.conformite + ' %') + '</td>';
+    ratios.forEach(function (i) {
+      var v = e.indicateurs[i.id];
+      html += '<td class="nombre">' + (v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %') + '</td>';
+    });
+    html += '</tr>';
+  });
+  return html + '</table></div></div>';
+}
+
+/* --- 7. Activité des agents (superviseurs) --- */
+function htmlActiviteAgents(agents) {
+  var html = '<div class="carte"><h3>Activité des agents</h3><div class="defilement"><table>' +
+    '<tr><th>Agent</th><th class="nombre">Fiches</th><th class="nombre">Sites</th><th>Dernière fiche</th><th>Dernière synchro</th></tr>';
+  agents.forEach(function (a) {
+    var synchro = '–';
+    if (a.dernierContact) synchro = dateLisible(a.dernierContact.substring(0, 10)) + (a.joursSansContact > 3 ? ' ⚠' : '');
+    else if (a.dernierContact === '') synchro = '<span class="non-conforme">jamais</span>';
+    html += '<tr><td>' + echapper(a.nom) + '</td><td class="nombre">' + a.nbFiches + '</td><td class="nombre">' + a.nbEtablissements + '</td>' +
+      '<td>' + (a.derniereFiche ? dateLisible(a.derniereFiche) : '–') + '</td><td>' + synchro + '</td></tr>';
+  });
+  return html + '</table></div></div>';
 }
 
 

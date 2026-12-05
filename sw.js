@@ -20,7 +20,7 @@
   =====================================================================
 */
 
-var NOM_CACHE = 'saisie-terrain-v10';
+var NOM_CACHE = 'saisie-terrain-v13';
 
 var FICHIERS = [
   './',
@@ -39,6 +39,7 @@ var FICHIERS = [
   'js/liste.js',
   'js/calcul-tableau-de-bord.js',
   'js/tableau-de-bord.js',
+  'js/administration.js',
   'js/app.js',
   'icones/icone-192.png',
   'icones/icone-512.png'

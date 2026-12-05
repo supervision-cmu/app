@@ -16,7 +16,9 @@ var MODE_DEMO = (CONFIG.URL_API === '');
 var AGENTS_DEMO = {
   'DEMO': { pin: '1234', code: 'DEMO', nom: 'Superviseur démo', role: 'SUPERVISEUR' },
   // A001 a un PÉRIMÈTRE : il suit les anomalies des établissements E001 et E005, même relevées par ses collègues
-  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'] }
+  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'] },
+  // ADMIN : ouvre la console d'administration (menu ☰ > Administration)
+  'ADMIN': { pin: '1234', code: 'ADMIN', nom: 'Administrateur démo', role: 'ADMIN' }
 };
 
 /** Même structure que la configuration envoyée par le Google Sheet (voir 2_Configuration.gs). */
@@ -28,7 +30,9 @@ var CONFIG_DEMO = {
     joursHistorique: 60,
     modificationApresEnvoi: true,
     delaiModificationJours: 7,
-    captureGps: false
+    captureGps: false,
+    recurrenceFenetre: 5,
+    recurrenceSeuil: 3
   },
   services: [
     { code: 'ACCUEIL', nom: 'Accueil', ordre: 1, description: 'Accueil et enregistrement des patients' },
@@ -166,16 +170,71 @@ var CONFIG_DEMO = {
   ]
 };
 
+/** Changement de PIN de démonstration (gardé jusqu'au rechargement de la page). */
+function changerPinDemo(code, actuel, nouveau) {
+  var agent = AGENTS_DEMO[code];
+  if (!agent || agent.pin !== actuel) return { ok: false, erreur: 'PIN actuel incorrect.' };
+  var probleme = problemeNouveauPin(nouveau, actuel);
+  if (probleme) return { ok: false, erreur: probleme };
+  agent.pin = nouveau;
+  agent.provisoire = false;
+  return { ok: true, jeton: 'demo' };
+}
+
+/**
+ * Console d'administration de démonstration : mêmes réponses que 8_Administration.gs,
+ * sur AGENTS_DEMO (gardé jusqu'au rechargement de la page).
+ */
+function adminDemo(action, donnees, codeAdmin) {
+  function liste() {
+    return Object.keys(AGENTS_DEMO).map(function (code, i) {
+      var a = AGENTS_DEMO[code];
+      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [],
+               telephone: a.telephone || '', actif: a.actif !== false,
+               etatPin: a.provisoire ? 'provisoire' : 'choisi', dernierContact: '' };
+    });
+  }
+  function pinAuHasard() {
+    var pin;
+    do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (problemeNouveauPin(pin, ''));
+    return pin;
+  }
+  if (action === 'adminListerAgents') return { ok: true, agents: liste() };
+  if (action === 'adminEnregistrerAgent') {
+    var a = donnees.agent;
+    if (!/^[A-Z0-9_-]{2,20}$/.test(a.code)) return { ok: false, erreur: 'Code : de 2 à 20 lettres ou chiffres, sans espace.' };
+    if (!a.nom) return { ok: false, erreur: 'Indiquez le nom (80 caractères au plus).' };
+    if (a.ligne === 0) {
+      if (AGENTS_DEMO[a.code]) return { ok: false, erreur: 'Le code ' + a.code + ' existe déjà.' };
+      var pin = pinAuHasard();
+      AGENTS_DEMO[a.code] = { pin: pin, provisoire: true, code: a.code, nom: a.nom, role: a.role,
+                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif };
+      return { ok: true, agents: liste(), pinProvisoire: pin, code: a.code };
+    }
+    if (a.code === codeAdmin && (a.role !== 'ADMIN' || !a.actif)) return { ok: false, erreur: 'Vous ne pouvez pas retirer vos propres droits d\'administrateur.' };
+    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif });
+    return { ok: true, agents: liste() };
+  }
+  if (donnees.cible === codeAdmin) return { ok: false, erreur: 'Impossible sur votre propre compte.' };
+  if (action === 'adminSupprimerAgent') { delete AGENTS_DEMO[donnees.cible]; return { ok: true, agents: liste() }; }
+  if (action === 'adminReinitialiserPin') {
+    var nouveau = pinAuHasard();
+    Object.assign(AGENTS_DEMO[donnees.cible], { pin: nouveau, provisoire: true });
+    return { ok: true, agents: liste(), pinProvisoire: nouveau, code: donnees.cible };
+  }
+  return { ok: false, erreur: 'Action inconnue : ' + action };
+}
+
 /** Connexion de démonstration : vérifie le code et le PIN dans AGENTS_DEMO. */
 function connexionDemo(code, pin) {
   var agent = AGENTS_DEMO[code];
-  if (!agent || agent.pin !== pin) {
-    return { ok: false, erreur: 'Démo : utilisez DEMO / 1234 ou A001 / 1234' };
+  if (!agent || agent.pin !== pin || agent.actif === false) {
+    return { ok: false, erreur: 'Démo : utilisez DEMO, A001 ou ADMIN, avec le PIN 1234' };
   }
   return {
     ok: true, jeton: 'demo', config: CONFIG_DEMO,
     agent: { code: agent.code, nom: agent.nom, role: agent.role,
-             etablissements: agent.etablissements || [] }
+             etablissements: agent.etablissements || [], pinAChanger: !!agent.provisoire }
   };
 }
 

@@ -43,6 +43,8 @@
     <div id="menu" hidden>
       <button onclick="basculerMenu(); synchroniser(true)">🔄 Synchroniser maintenant</button>
       <button id="bouton-installer" hidden onclick="basculerMenu(); installerApplication()">📲 Installer l'application</button>
+      <button id="menu-admin" onclick="basculerMenu(); ouvrirAdministration()" hidden>⚙ Administration</button>
+      <button onclick="basculerMenu(); ouvrirChangementPin()">🔑 Changer mon PIN</button>
       <button onclick="basculerMenu(); seDeconnecter()">🚪 Se déconnecter</button>
       <p class="petit" id="info-version"></p>
     </div>
@@ -74,6 +76,29 @@
       </div>
     </section>
 
+    <!-- ============ CHANGER MON PIN (menu ☰) ============ -->
+    <section id="ecran-pin" class="ecran" hidden>
+      <div class="carte carte-connexion">
+        <h2>Changer mon PIN</h2>
+        <p id="invitation-pin" class="encart-invitation" hidden>Votre PIN vous a été donné par l'administrateur. Choisissez maintenant votre propre PIN, que vous seul connaîtrez.</p>
+        <p class="petit">De 4 à 8 chiffres. Il faut Internet. Vos fiches restent sur le téléphone.</p>
+        <form onsubmit="changerPin(event)">
+          <label>PIN actuel
+            <input id="pin-actuel" type="password" inputmode="numeric" autocomplete="current-password" required>
+          </label>
+          <label>Nouveau PIN
+            <input id="pin-nouveau" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required>
+          </label>
+          <label>Nouveau PIN, encore une fois
+            <input id="pin-confirmation" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required>
+          </label>
+          <p id="message-pin" class="message-erreur"></p>
+          <button class="bouton bouton-principal" type="submit" id="bouton-pin">Enregistrer le nouveau PIN</button>
+          <button class="bouton bouton-clair" type="button" id="bouton-annuler-pin" onclick="fermerChangementPin()">Annuler</button>
+        </form>
+      </div>
+    </section>
+
     <!-- ============ ÉCRAN 2 : CHOIX ÉTABLISSEMENT / SERVICE ============ -->
     <section id="ecran-choix" class="ecran" hidden></section>
 
@@ -88,13 +113,18 @@
 
     <!-- ============ ÉCRAN 6 : TABLEAU DE BORD ============ -->
     <section id="ecran-tableau" class="ecran" hidden></section>
+
+    <!-- ============ CONSOLE D'ADMINISTRATION (menu ☰, rôle ADMIN) ============ -->
+    <section id="ecran-admin" class="ecran" hidden>
+      <div id="contenu-admin"></div>
+    </section>
   </main>
 
   <!-- ============ BARRE DU BAS (navigation) ============ -->
   <nav id="barre-bas" hidden>
     <button id="onglet-choix" onclick="afficherEcranChoix()">⌂<span>Ma visite</span></button>
     <button id="onglet-liste" onclick="afficherListe()">☰<span>Fiches</span></button>
-    <button id="onglet-tableau" onclick="afficherTableauDeBord()">⚠<span>Mon établissement</span></button>
+    <button id="onglet-tableau" onclick="afficherTableauDeBord()">▥<span>Tableau de bord</span></button>
   </nav>
 
   <!-- Petit message temporaire en bas de l'écran -->
@@ -116,6 +146,7 @@
   <script src="js/liste.js"></script>
   <script src="js/calcul-tableau-de-bord.js"></script>
   <script src="js/tableau-de-bord.js"></script>
+  <script src="js/administration.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

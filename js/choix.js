@@ -8,11 +8,14 @@
   2. L'application affiche les services de CET établissement
      (colonne « Services » de l'onglet Etablissements ; vide = tous),
      avec l'état de la fiche du jour : à faire, en cours, validée.
+     Toucher un service validé déplie son résumé rapide (points à
+     régler, « Modifier la fiche », « Voir la fiche »). Une fiche validée
+     se partage d'un toucher (icône à droite) ; un bouton partage le
+     résumé de tous les services d'un coup.
      Une fiche validée par un collègue compte aussi : chacun remplit
      pour son service.
-  3. L'agent touche un service : sa fiche du jour s'ouvre (ou une
-     nouvelle). Si un collègue a déjà rempli ce service, sa fiche
-     s'ouvre en lecture.
+  3. L'agent touche un service à faire ou en cours : sa fiche s'ouvre
+     (ou une nouvelle).
   =====================================================================
 */
 
@@ -97,7 +100,7 @@ function afficherServices() {
     return;
   }
 
-  var html = '';
+  var html = htmlBandeauValidation();
   // Une saisie commencée : un gros bouton pour la reprendre
   var enCours = etats.filter(function (e) { return e.statut === 'en-cours'; })[0];
   if (enCours) {
@@ -105,14 +108,30 @@ function afficherServices() {
       'Reprendre : ' + echapper(enCours.service.nom) + ' (' + enCours.repondues + ' / ' + enCours.total + ') ›</button>';
   }
   html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
+  var nbValidees = 0;
   etats.forEach(function (e) {
-    html += '<button class="service ' + e.statut + '" onclick="ouvrirService(\'' + echapper(e.service.code) + '\')">' +
+    // Un bloc bordé : la tuile du service et, quand sa fiche est validée, l'icône de partage à droite du badge.
+    // Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
+    var code = echapper(e.service.code);
+    var deplie = (e.statut === 'faite' && serviceDeplie === e.service.code);
+    var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
+    html += '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + '"><button class="service" onclick="' + action + '"' +
+      (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
       '<span class="pastille-etat">' + e.pastille + '</span>' +
       '<span class="texte-service"><strong>' + echapper(e.service.nom) + '</strong><span class="petit">' + echapper(e.detail) + '</span></span>' +
       e.badge + '</button>';
+    if (e.statut === 'faite') {
+      nbValidees++;
+      html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
+        'aria-label="Partager le résumé : ' + echapper(e.service.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
+    }
+    html += '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
   });
-  html += '</div>' +
-    '<button class="bouton bouton-ligne" onclick="partagerRapportDuJour()">📄 Mon rapport de mission</button>';
+  html += '</div>';
+  if (nbValidees > 0) {
+    html += '<button class="bouton bouton-ligne" onclick="partagerResumeDeLaVisite()">' + ICONE_PARTAGE +
+      ' Partager le résumé de tous les services</button>';
+  }
   zone.innerHTML = html;
 }
 
@@ -142,6 +161,20 @@ function etatDuService(service, codeEtab, date) {
   return e;
 }
 
+/**
+ * Juste après une validation : un bandeau « ✔ Urgences : fiche validée · 1 point à régler »
+ * avec le bouton « Partager le résumé ». Il disparaît dès qu'on ouvre un autre service, ou avec ×.
+ */
+function htmlBandeauValidation() {
+  var fiche = ficheJusteValidee ? lireFiche(ficheJusteValidee) : null;
+  if (!fiche) return '';
+  var nombre = pointsARegler(fiche).length;
+  return '<div class="bandeau-validation"><div><strong>✔ ' + echapper(fiche.serviceNom) + ' : fiche validée</strong>' +
+    '<span class="petit">' + (nombre ? nombre + ' point' + (nombre > 1 ? 's' : '') + ' à régler' : 'Tout est en ordre') + '</span></div>' +
+    '<button class="bouton" onclick="partagerTexte(resumeDeLaFiche(lireFiche(ficheJusteValidee), true))">Partager le résumé</button>' +
+    '<button class="bouton-fermer" onclick="ficheJusteValidee = null; afficherServices()" aria-label="Fermer">×</button></div>';
+}
+
 /** « 1 critique », « 2 importantes » ou « Conforme », à droite d'un service validé. */
 function badgeAnomalies(anomalies) {
   var critiques = anomalies.filter(function (a) { return a.niveau === 'CRITIQUE'; }).length;
@@ -151,34 +184,67 @@ function badgeAnomalies(anomalies) {
   return '<span class="badge conforme">Conforme</span>';
 }
 
+/** Service validé déplié sur l'accueil ('' = aucun). Un seul à la fois. */
+var serviceDeplie = '';
+
+/** Toucher un service validé : déplie son résumé, ou le replie s'il était déjà ouvert. */
+function deplierService(codeService) {
+  serviceDeplie = (serviceDeplie === codeService) ? '' : codeService;
+  afficherServices();
+}
+
 /**
- * « Mon rapport de mission » : le résumé de toutes MES fiches validées de la visite,
- * à partager (WhatsApp, SMS, e-mail...) ou à coller dans un rapport.
+ * Le résumé rapide d'une fiche validée, sous sa tuile : les points à régler (et ce qui a été fait
+ * sur place), puis « Modifier la fiche » si on en a le droit, et « Voir la fiche » (toutes les réponses).
  */
-function partagerRapportDuJour() {
-  var agent = agentConnecte();
+function htmlResumeService(fiche) {
+  var points = pointsARegler(fiche);
+  var html = '<div class="resume-service">';
+  if (points.length === 0) {
+    html += '<p class="conforme">✔ Tout est en ordre.</p>';
+  } else {
+    points.forEach(function (p) {
+      var critique = (p.niveau === 'CRITIQUE');
+      html += '<div class="point-service ' + (critique ? 'critique' : 'importante') + '">' +
+        '<strong>' + (critique ? '✖ CRITIQUE' : '⚠ IMPORTANT') + ' · ' + echapper(p.message) + '</strong>' +
+        (p.reponse.action ? '<span class="petit">Sur place : ' + echapper(p.reponse.action.toLowerCase()) + '</span>' : '') + '</div>';
+    });
+  }
+  html += '<div class="boutons">';
+  if (peutModifier(fiche)) html += '<button class="bouton" onclick="ouvrirFormulaire(\'' + echapper(fiche.id) + '\')">✎ Modifier la fiche</button>';
+  html += '<button class="bouton" onclick="ouvrirDetail(\'' + echapper(fiche.id) + '\')">Voir la fiche</button></div>';
+  return html + '</div>';
+}
+
+/** L'icône « partager » : trois points reliés (dessinée en SVG, elle prend la couleur du texte). */
+var ICONE_PARTAGE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
+  '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/>' +
+  '<path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></svg>';
+
+/**
+ * « Partager le résumé de tous les services » : un seul message avec le résumé de CHAQUE fiche
+ * validée de l'établissement pour cette date, quel que soit l'agent qui l'a remplie.
+ * Les services sans fiche validée sont cités à la fin.
+ */
+function partagerResumeDeLaVisite() {
   var etab = trouver(configuration().etablissements, 'code', choixEtablissement);
-  var fiches = toutesLesFiches().filter(function (f) {
-    return f.etabCode === choixEtablissement && f.dateVisite === choixDate &&
-      f.agentCode === agent.code && f.statut === 'VALIDEE';
+  var texte = 'Résumé de la visite · ' + etab.nom + ' · ' + dateLisible(choixDate) + '\n';
+  var sansFiche = [];
+  servicesDeLEtablissement(choixEtablissement).forEach(function (s) {
+    var e = etatDuService(s, choixEtablissement, choixDate);
+    if (e.statut === 'faite') texte += '\n' + resumeDeLaFiche(e.fiche, false);
+    else sansFiche.push(s.nom);
   });
-  if (fiches.length === 0) { afficherMessage('Aucune fiche validée pour cette visite.'); return; }
-  var texte = 'Rapport de visite · ' + etab.nom + ' · ' + dateLisible(choixDate) + '\n';
-  fiches.forEach(function (f) { texte += '\n' + resumeDeLaFiche(f, false); });
+  if (sansFiche.length) texte += '\nPas encore de fiche : ' + sansFiche.join(', ') + '.\n';
   partagerTexte(texte);
 }
 
 /** L'agent a touché un service : ouvre la fiche existante du jour, ou une nouvelle fiche. */
 function ouvrirService(codeService) {
+  ficheJusteValidee = null;   // on passe à autre chose : le bandeau de validation disparaît
   var ficheExistante = chercherFicheDuJour(choixEtablissement, codeService, choixDate);
   if (ficheExistante) {
     ouvrirFormulaire(ficheExistante.id);
-    return;
-  }
-  // Un collègue a déjà rempli ce service pour cette date : on ouvre sa fiche en lecture
-  var ficheCollegue = chercherFicheDuJourCollegue(choixEtablissement, codeService, choixDate);
-  if (ficheCollegue) {
-    ouvrirDetail(ficheCollegue.id);
     return;
   }
   var config = configuration();

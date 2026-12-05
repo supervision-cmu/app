@@ -11,6 +11,6 @@
   =====================================================================
 */
 var CONFIG = {
-  URL_API: 'https://script.google.com/macros/s/AKfycbzq1NIt-uq9kvN3AYGaH6ZCObSyruJRx94mK9vJFtXWMQZQOMaoXflxLabcUl-TEpb1/exec',
-  VERSION_APPLICATION: '1.7.0'
+  URL_API: '',
+  VERSION_APPLICATION: '1.8.0'
 };

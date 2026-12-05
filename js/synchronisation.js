@@ -86,6 +86,12 @@ async function synchroniser(manuelle) {
 
       if (!reponse.ok) {
         if (reponse.erreur === 'SESSION_EXPIREE') {
+          // PIN changé sur CE téléphone pendant l'envoi : la requête portait l'ancien jeton.
+          // Ce n'est pas une vraie expiration : on recommence avec le nouveau jeton.
+          if (sessionActuelle.jeton !== session.jeton) {
+            setTimeout(function () { synchroniser(manuelle); }, 1000);
+            return;
+          }
           alert('Votre PIN a changé ou votre compte a été désactivé. Reconnectez-vous (vos fiches non envoyées sont conservées).');
           effacerLocal('session');
           afficherEcranConnexion();
@@ -98,8 +104,9 @@ async function synchroniser(manuelle) {
       integrerFichesDuServeur(reponse.fiches);
       if (reponse.agent) {
         // Périmètre à jour (établissements de l'agent, modifiables dans l'onglet Agents)
-        session.agent = reponse.agent;
-        ecrireLocal('session', session);
+        // (on part de la session ACTUELLE : son jeton a pu changer pendant l'envoi, avec le PIN)
+        sessionActuelle.agent = reponse.agent;
+        ecrireLocal('session', sessionActuelle);
       }
       if (reponse.config) {
         ecrireLocal('config', reponse.config);

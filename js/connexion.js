@@ -48,12 +48,100 @@ async function seConnecter(evenement) {
     if (MODE_DEMO) creerFichesDemo();
     demarrerApplication();
     synchroniser(false); // récupère les fiches existantes de l'agent
+    // PIN donné par l'administrateur : on propose tout de suite d'en choisir un (déjà rempli : un seul geste)
+    if (reponse.agent.pinAChanger) ouvrirChangementPin(pin);
 
   } catch (erreur) {
     zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
   } finally {
     bouton.disabled = false;
     bouton.textContent = 'Se connecter';
+  }
+}
+
+/* ---------- Changer mon PIN (menu ☰) ---------- */
+
+var ecranAvantPin = '';   // écran à réafficher en sortant (un formulaire en cours reste intact)
+
+/**
+ * Menu « Changer mon PIN » : ouvre l'écran avec des champs vides.
+ * Juste après une connexion avec un PIN donné par l'administrateur, pinDonne = ce PIN :
+ * on l'invite à choisir le sien, avec le PIN actuel déjà rempli ; « Plus tard » remplace « Annuler ».
+ */
+function ouvrirChangementPin(pinDonne) {
+  var invitation = typeof pinDonne === 'string';
+  ecranAvantPin = ecranVisible();
+  ['pin-actuel', 'pin-nouveau', 'pin-confirmation'].forEach(function (id) { document.getElementById(id).value = ''; });
+  document.getElementById('pin-actuel').value = invitation ? pinDonne : '';
+  document.getElementById('invitation-pin').hidden = !invitation;
+  document.getElementById('bouton-annuler-pin').textContent = invitation ? 'Plus tard' : 'Annuler';
+  document.getElementById('message-pin').textContent = '';
+  afficherEcran('ecran-pin');
+  document.getElementById(invitation ? 'pin-nouveau' : 'pin-actuel').focus();
+}
+
+/** Bouton « Annuler », ou après le changement : retour à l'écran d'avant. */
+function fermerChangementPin() {
+  ['pin-actuel', 'pin-nouveau', 'pin-confirmation'].forEach(function (id) { document.getElementById(id).value = ''; });
+  afficherEcran(ecranAvantPin && ecranAvantPin !== 'ecran-pin' ? ecranAvantPin : 'ecran-liste');
+}
+
+/**
+ * Règles d'un nouveau PIN (les mêmes que sur le serveur, qui revérifie).
+ * Renvoie le problème en clair, ou '' si le PIN convient.
+ */
+function problemeNouveauPin(nouveau, ancien) {
+  if (!/^\d{4,8}$/.test(nouveau)) return 'Le nouveau PIN doit avoir de 4 à 8 chiffres.';
+  if (nouveau === ancien) return 'Le nouveau PIN doit être différent du PIN actuel.';
+  if (/^(\d)\1+$/.test(nouveau)) return 'Évitez un chiffre répété (ex. 0000).';
+  if ('01234567890'.indexOf(nouveau) >= 0 || '09876543210'.indexOf(nouveau) >= 0) return 'Évitez une suite de chiffres (ex. 1234).';
+  return '';
+}
+
+/** Formulaire « Changer mon PIN ». Le serveur vérifie le PIN actuel et garde le nouveau sans pouvoir le relire. */
+async function changerPin(evenement) {
+  evenement.preventDefault();
+  var actuel = document.getElementById('pin-actuel').value.trim();
+  var nouveau = document.getElementById('pin-nouveau').value.trim();
+  var confirmation = document.getElementById('pin-confirmation').value.trim();
+  var zoneMessage = document.getElementById('message-pin');
+  var bouton = document.getElementById('bouton-pin');
+
+  var probleme = problemeNouveauPin(nouveau, actuel);
+  if (!probleme && nouveau !== confirmation) probleme = 'Les deux nouveaux PIN ne sont pas identiques.';
+  if (!probleme && !MODE_DEMO && !navigator.onLine) probleme = 'Il faut Internet pour changer de PIN.';
+  zoneMessage.textContent = probleme;
+  if (probleme) return;
+
+  var session = lireLocal('session', null);
+  if (!session) return;
+  bouton.disabled = true;
+  bouton.textContent = 'Enregistrement…';
+  try {
+    var reponse = MODE_DEMO
+      ? changerPinDemo(session.agent.code, actuel, nouveau)
+      : await appelerServeur({ action: 'changerPin', code: session.agent.code, jeton: session.jeton,
+                               ancienPin: actuel, nouveauPin: nouveau });
+    if (!reponse.ok) {
+      zoneMessage.textContent = reponse.erreur === 'SESSION_EXPIREE'
+        ? 'Votre session n\'est plus valable : déconnectez-vous puis reconnectez-vous.'
+        : reponse.erreur;
+      return;
+    }
+    // Le jeton dépend du PIN : on garde le nouveau pour rester connecté sur ce téléphone
+    var sessionActuelle = lireLocal('session', null);
+    if (sessionActuelle && sessionActuelle.agent.code === session.agent.code) {
+      sessionActuelle.jeton = reponse.jeton;
+      sessionActuelle.agent.pinAChanger = false;
+      ecrireLocal('session', sessionActuelle);
+    }
+    fermerChangementPin();
+    afficherMessage('PIN modifié ✔ Utilisez le nouveau PIN à votre prochaine connexion.');
+  } catch (erreur) {
+    zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
+  } finally {
+    bouton.disabled = false;
+    bouton.textContent = 'Enregistrer le nouveau PIN';
   }
 }
 
@@ -102,10 +190,10 @@ function configuration() {
   return lireLocal('config', null);
 }
 
-/** Un SUPERVISEUR consulte et contrôle, il ne remplit pas de nouvelles fiches (un AGENT ou un ADMIN, oui). */
+/** Seul un AGENT crée des fiches. Un SUPERVISEUR ou un ADMIN consulte, contrôle et peut modifier. */
 function peutCreerFiche() {
   var agent = agentConnecte();
-  return agent !== null && agent.role !== 'SUPERVISEUR';
+  return agent !== null && agent.role === 'AGENT';
 }
 
 /** Un superviseur ou un administrateur voit les fiches de tous les agents. */

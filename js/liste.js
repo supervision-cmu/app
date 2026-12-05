@@ -202,6 +202,10 @@ function ouvrirDetail(id) {
   });
   html += '</div><div class="boutons">' +
     '<button class="bouton" onclick="afficherListe()">← Retour</button>';
+  // Le résumé à partager (points à régler), pour une fiche validée
+  if (f.statut === 'VALIDEE') {
+    html += '<button class="bouton" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(f.id) + '\'), true))">Partager le résumé</button>';
+  }
   if (peutModifier(f)) {
     html += '<button class="bouton" onclick="ouvrirFormulaire(\'' + echapper(f.id) + '\')">✎ Modifier</button>' +
             '<button class="bouton bouton-danger" onclick="supprimerFiche(\'' + echapper(f.id) + '\')">Supprimer</button>';

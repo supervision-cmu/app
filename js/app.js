@@ -27,8 +27,8 @@ function afficherEcran(idEcran) {
     bouton.classList.toggle('actif', bouton.id === ongletActif);
   });
 
-  // Le tableau de bord utilise toute la largeur sur un ordinateur
-  document.body.classList.toggle('vue-large', idEcran === 'ecran-tableau');
+  // Le tableau de bord et la console d'administration utilisent toute la largeur sur un ordinateur
+  document.body.classList.toggle('vue-large', idEcran === 'ecran-tableau' || idEcran === 'ecran-admin');
 
   window.scrollTo(0, 0);
 }
@@ -60,9 +60,9 @@ function demarrerApplication() {
   document.getElementById('barre-haut').hidden = false;
   document.getElementById('barre-bas').hidden = false;
   document.getElementById('onglet-choix').hidden = !peutCreerFiche(); // pas d'onglet « Nouvelle fiche » pour un superviseur
+  document.getElementById('menu-admin').hidden = agent.role !== 'ADMIN';  // console d'administration
   // Libellés de la barre du bas selon le rôle
   document.querySelector('#onglet-liste span').textContent = estSuperviseur() ? 'Fiches' : 'Mes fiches';
-  document.querySelector('#onglet-tableau span').textContent = estSuperviseur() ? 'À traiter' : 'Mon établissement';
   document.getElementById('info-version').textContent = 'Version ' + CONFIG.VERSION_APPLICATION;
   afficherEtatSynchro();
 

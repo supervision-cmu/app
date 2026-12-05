@@ -30,8 +30,10 @@
 
   Le formulaire s'affiche SECTION PAR SECTION (colonne « Sous-section »
   de l'onglet Questions), avec une barre qui montre l'avancement de
-  chaque section. Après la dernière section : l'écran « Avant de
-  valider » (afficherRecap) résume les points à régler.
+  chaque section. Après la dernière section : le bouton « Valider la
+  fiche ». Les points à régler sont déjà visibles pendant la saisie
+  (fonds rouge et orange) ; le résumé à partager est proposé sur
+  l'accueil juste après la validation, et dans le détail de la fiche.
   =====================================================================
 */
 
@@ -39,6 +41,7 @@ var ficheCourante = null;        // la fiche en cours de saisie
 var ficheModifiee = false;       // true dès que l'agent a changé quelque chose
 var sectionCourante = 0;         // numéro de la section affichée (0 = la première)
 var fichePrecedente = null;      // dernière fiche validée de ce service : rappel de ses réponses
+var ficheJusteValidee = null;    // id de la fiche qui vient d'être validée (bandeau sur l'accueil)
 
 /**
  * Ouvre le formulaire.
@@ -123,10 +126,10 @@ function dessinerFormulaire(numeroSection) {
   });
   html += '</form>';
 
-  // Le bouton du bas : section suivante, ou le récapitulatif après la dernière
+  // Le bouton du bas : section suivante, ou « Valider la fiche » après la dernière
   html += '<div class="pied-formulaire">' + (sectionCourante < sections.length - 1
     ? '<button class="bouton bouton-suivant" onclick="allerALaSection(' + (sectionCourante + 1) + ')">Section suivante : ' + echapper(sections[sectionCourante + 1].nom) + ' ›</button>'
-    : '<button class="bouton bouton-principal" onclick="afficherRecap()">Vérifier et valider ›</button>') +
+    : '<button class="bouton bouton-principal" onclick="enregistrerFiche(true)">' + (f.statut === 'VALIDEE' ? 'Enregistrer la fiche' : 'Valider la fiche') + '</button>') +
     '</div>';
 
   document.getElementById('ecran-formulaire').innerHTML = html;
@@ -490,8 +493,7 @@ function verifierReponses(reponses) {
  *  valider = true  : contrôle des réponses, puis la fiche part dans la file d'envoi
  */
 async function enregistrerFiche(valider) {
-  // Depuis le récapitulatif, le formulaire n'est plus affiché : les réponses sont dans ficheCourante
-  var reponses = document.getElementById('formulaire') ? lireReponsesDuFormulaire() : ficheCourante.reponses;
+  var reponses = lireReponsesDuFormulaire();
 
   // On ne garde pas les réponses des questions cachées
   questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
@@ -505,7 +507,7 @@ async function enregistrerFiche(valider) {
   if (valider) {
     var erreurs = verifierReponses(reponses);
     if (erreurs.length > 0) {
-      // On revient à la section de la première question à compléter
+      // On ouvre la section de la première question à compléter
       ficheCourante.reponses = reponses;
       dessinerFormulaire(sectionDeLaQuestion(erreurs[0].id));
       erreurs.forEach(function (e) {
@@ -540,7 +542,9 @@ async function enregistrerFiche(valider) {
   enregistrerFicheLocale(fiche);
   effacerLocal('ficheEnCours');
   ficheCourante = null;
-  afficherMessage(valider ? 'Fiche enregistrée ✔ Elle sera envoyée dès que possible.' : 'Brouillon enregistré.');
+  // Validée : l'accueil affiche un bandeau avec le résumé à partager. Brouillon : un simple message.
+  if (valider) ficheJusteValidee = fiche.id;
+  else afficherMessage('Brouillon enregistré.');
 
   if (valider) synchroniser(false);
   afficherEcranChoix(); // retour au choix des services : l'agent enchaîne avec le service suivant
@@ -586,7 +590,7 @@ function obtenirPosition() {
 
 
 /* ---------------------------------------------------------------------
- *  ÉCRAN « AVANT DE VALIDER » (récapitulatif)
+ *  RÉSUMÉ D'UNE FICHE (à partager : WhatsApp, SMS, e-mail...)
  * --------------------------------------------------------------------- */
 
 /**
@@ -604,56 +608,6 @@ function pointsARegler(fiche) {
     }
   });
   return points.sort(function (a, b) { return a.niveau === b.niveau ? 0 : (a.niveau === 'CRITIQUE' ? -1 : 1); });
-}
-
-/** Affiche le récapitulatif : points à régler, résumé à partager, bouton « Valider la fiche ». */
-function afficherRecap() {
-  var reponses = lireReponsesDuFormulaire();
-  // Comme à l'enregistrement : on ne garde pas les réponses des questions cachées
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
-    if (!questionVisible(q, reponses)) delete reponses[q.id];
-  });
-  ficheCourante.reponses = reponses;
-  var f = ficheCourante;
-  var points = pointsARegler(f);
-  var manquantes = verifierReponses(reponses).length;
-  // En ordre : les réponses sans aucune anomalie (même « à suivre »)
-  var enOrdre = Object.keys(reponses).filter(function (id) { return estRepondue(reponses[id]); }).length -
-    anomaliesDeLaFiche(f, configuration()).length;
-
-  var html =
-    '<div class="entete-fiche"><div class="ligne-entete">' +
-    '  <button class="bouton-retour" onclick="dessinerFormulaire(sectionCourante)" aria-label="Retour au formulaire">‹</button>' +
-    '  <div class="titre-fiche"><strong>Avant de valider</strong>' +
-    '    <span class="petit">' + echapper(f.serviceNom) + ' · ' + echapper(f.etabNom) + ' · ' + dateLisible(f.dateVisite) + '</span></div>' +
-    '</div></div>';
-
-  if (manquantes > 0) {
-    html += '<div class="point-recap a-completer"><div><strong>' + manquantes + ' question(s) à compléter</strong></div>' +
-      '<button class="lien-commentaire" onclick="enregistrerFiche(true)">Compléter</button></div>';
-  }
-  if (points.length > 0) {
-    html += '<h3 class="surtitre">Points à régler</h3>';
-    points.forEach(function (p) {
-      var critique = p.niveau === 'CRITIQUE';
-      html += '<div class="point-recap ' + (critique ? 'critique' : 'importante') + '"><div>' +
-        '<strong>' + (critique ? '✖ CRITIQUE' : '⚠ IMPORTANT') + ' · ' + echapper(p.message) + '</strong>' +
-        '<span class="petit">' + (p.reponse.action ? 'Sur place : ' + echapper(p.reponse.action.toLowerCase()) : 'Réponse : ' + echapper(p.texte)) + '</span></div>' +
-        '<button class="lien-commentaire" onclick="dessinerFormulaire(' + sectionDeLaQuestion(p.question.id) + ')">Modifier</button></div>';
-    });
-  }
-  html += '<div class="point-recap en-ordre">✔ ' + enOrdre + ' point' + (enOrdre > 1 ? 's' : '') + ' en ordre</div>';
-
-  html += '<div class="carte resume-visite"><strong>Résumé de la visite</strong>' +
-    '<pre id="texte-resume" hidden>' + echapper(resumeDeLaFiche(f, true)) + '</pre>' +
-    '<div class="deux-boutons"><button class="bouton" onclick="document.getElementById(\'texte-resume\').hidden = !document.getElementById(\'texte-resume\').hidden">Voir</button>' +
-    '<button class="bouton" onclick="partagerTexte(resumeDeLaFiche(ficheCourante, true))">Partager</button></div></div>';
-
-  html += '<div class="pied-formulaire"><button class="bouton bouton-principal" onclick="enregistrerFiche(true)">' +
-    (f.statut === 'VALIDEE' ? 'Enregistrer la fiche' : 'Valider la fiche') + '</button></div>';
-
-  document.getElementById('ecran-formulaire').innerHTML = html;
-  window.scrollTo(0, 0);
 }
 
 /**

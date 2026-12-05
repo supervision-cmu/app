@@ -44,7 +44,10 @@
   EVENEMENT : fait du JOUR (ex. hospitalisations CMU sans entente préalable).
     Chaque visite qui le constate compte comme un INCIDENT daté. Un bon jour
     n'efface pas les mauvais jours précédents : on compte les incidents de
-    la période (et on signale ceux qui reviennent souvent : « récurrents »).
+    la période.
+    Un incident qui se répète devient un ÉTAT : « incident récurrent »,
+    affiché en rouge avec les anomalies ouvertes (il garde sa gravité). Règle : au moins
+    3 incidents sur les 5 DERNIÈRES fiches (voir tdbIncidentsRecurrents).
 
   Les INDICATEURS et les ALERTES sont décrits dans les onglets
   « Indicateurs » et « Alertes » du Google Sheet (voir le GUIDE).
@@ -96,11 +99,15 @@ function calculerTableauDeBord(donnees) {
 
   resultat.anomalies = tdbAnomalies(fichesLieu, config.questions, reglesParQuestion, aujourdhui, debut);
   resultat.anomalies.incidents = tdbIncidents(fichesLieu, config.questions, reglesParQuestion, aujourdhui, debut);
+  // Incidents récurrents : des états, affichés en rouge avec les anomalies ouvertes
+  resultat.anomalies.recurrents = tdbIncidentsRecurrents(fichesLieu, config.questions, reglesParQuestion, aujourdhui, config.params);
+  var estRecurrent = {};
+  resultat.anomalies.recurrents.forEach(function (r) { estRecurrent[r.etabCode + '|' + r.questionId] = true; });
   resultat.anomalies.resume.incidents = 0;
-  resultat.anomalies.resume.recurrents = 0;
+  resultat.anomalies.resume.recurrents = resultat.anomalies.recurrents.length;
   resultat.anomalies.incidents.forEach(function (g) {
     resultat.anomalies.resume.incidents += g.nbIncidents;
-    if (g.recurrent) resultat.anomalies.resume.recurrents++;
+    g.recurrent = !!estRecurrent[g.etabCode + '|' + g.questionId];
   });
   resultat.chiffresCles = tdbChiffresCles(fichesPeriode, etablissements, questionsParId);
   resultat.alertes = tdbAlertes(config.alertes || [], etablissements, fichesLieu,
@@ -108,7 +115,9 @@ function calculerTableauDeBord(donnees) {
   resultat.indicateurs = tdbIndicateurs(indicateurs, fichesPeriode, questionsParId);
   resultat.parEtablissement = tdbParEtablissement(indicateurs, fichesPeriode, etablissements, questionsParId);
   resultat.parEtablissement.forEach(function (e) {
-    e.anomaliesOuvertes = resultat.anomalies.ouvertes.filter(function (a) { return a.etabCode === e.code; }).length;
+    // Comme l'onglet du suivi : anomalies ouvertes + incidents récurrents
+    e.anomaliesOuvertes = resultat.anomalies.ouvertes.concat(resultat.anomalies.recurrents)
+      .filter(function (a) { return a.etabCode === e.code; }).length;
   });
   resultat.equipements = tdbEquipements(indicateurs, etablissements, derniere, questionsParId);
   resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, donnees.agents || [], donnees.contacts, aujourdhui);
@@ -124,7 +133,7 @@ function calculerTableauDeBord(donnees) {
  *   resume   : { ouvertes, critiques, nouvelles, resolues, delaiMoyenResolution }
  *  Une anomalie = { etabCode, etabNom, serviceCode, serviceNom, questionId, libelle, niveau, message,
  *                   statut ('OUVERTE' / 'RESOLUE'), debut, derniereConstatation, fin,
- *                   nbConstats, valeur, agent, ficheId, action, resoluPar, jours }
+ *                   nbConstats, valeur, agent, resoluPar, jours }
  * --------------------------------------------------------------------- */
 function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPeriode) {
   // Questions suivies comme ÉTAT : « Réponse attendue » ou règle d'alerte, sauf les règles de type EVENEMENT
@@ -161,8 +170,6 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
         anomalie.derniereConstatation = f.dateVisite;
         anomalie.valeur = constat.texte;
         anomalie.agent = f.agentNom;
-        anomalie.ficheId = f.id;                    // la fiche du dernier constat (pour l'ouvrir)
-        anomalie.action = (f.reponses[q.id] || {}).action || '';   // ce qui a été fait sur place
         anomalie.niveau = constat.niveau;
         anomalie.message = constat.message;
       } else if (anomalie) {                        // tout est rentré dans l'ordre : résolue
@@ -201,7 +208,9 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
  * Un groupe par établissement et par question :
  *  { etabCode, etabNom, serviceNom, questionId, libelle, niveau, message,
  *    nbIncidents, nbVisites, total (somme des nombres, ex. patients concernés),
- *    premier, dernier, dates: [...], agents, recurrent (3 incidents ou plus) }
+ *    premier, dernier, dates: [...],
+ *    suite: [{ date, incident: true/false, ficheId }, ...]  (chaque fiche de la période, dans l'ordre),
+ *    recurrent (true si c'est en ce moment un incident récurrent, voir tdbIncidentsRecurrents) }
  */
 function tdbIncidents(fiches, questions, reglesParQuestion, aujourdhui, debutPeriode) {
   var evenements = questions.filter(function (q) {
@@ -221,26 +230,88 @@ function tdbIncidents(fiches, questions, reglesParQuestion, aujourdhui, debutPer
       if (!g) {
         g = { etabCode: f.etabCode, etabNom: f.etabNom, serviceNom: f.serviceNom, questionId: q.id, libelle: q.libelle,
               niveau: constat.niveau, message: constat.message, nbIncidents: 0, nbVisites: 0, total: 0,
-              premier: '', dernier: '', dates: [] };
+              premier: '', dernier: '', dates: [], suite: [] };
         groupes[cle] = g;
         liste.push(g);
       }
-      g.nbVisites++;                                      // visites où la question a été posée
+      g.nbVisites++;                                      // fiches où la question a été posée
+      g.suite.push({ date: f.dateVisite, incident: constat.anomalie, ficheId: f.id });
       if (!constat.anomalie) return;
       g.nbIncidents++;                                    // visites où le problème a été constaté
       var nombre = tdbNombre(f, q);
       if (nombre !== null) g.total += nombre;
       g.dates.push(f.dateVisite);
       if (!g.premier || f.dateVisite < g.premier) g.premier = f.dateVisite;
-      if (f.dateVisite > g.dernier) { g.dernier = f.dateVisite; g.agent = f.agentNom; }
+      if (f.dateVisite > g.dernier) g.dernier = f.dateVisite;
     });
   });
 
   var rang = { CRITIQUE: 1, IMPORTANT: 2, INFO: 3 };
   return liste
     .filter(function (g) { return g.nbIncidents > 0; })
-    .map(function (g) { g.dates.sort(); g.recurrent = g.nbIncidents >= 3; return g; })
+    .map(function (g) {
+      g.dates.sort();
+      g.suite.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      g.recurrent = false;   // mis à jour par calculerTableauDeBord avec tdbIncidentsRecurrents
+      return g;
+    })
     .sort(function (a, b) { return (rang[a.niveau] || 9) - (rang[b.niveau] || 9) || b.nbIncidents - a.nbIncidents; });
+}
+
+/**
+ * INCIDENTS RÉCURRENTS : un incident qui se répète devient un ÉTAT (situation critique, affichée en rouge).
+ * Il garde sa gravité (IMPORTANT reste IMPORTANT) : c'est la marque RÉCURRENT qui alerte.
+ * Règle « 3 sur les 5 dernières » : parmi les 5 DERNIÈRES fiches (toutes dates, pas seulement
+ * la période affichée) où la question a été posée, au moins 3 ont un incident.
+ *  - pas « 3 de suite » : un problème qui revient un jour sur deux ne serait jamais signalé,
+ *    et un seul bon jour effacerait tout ;
+ *  - pas « 3 sur la période » : le résultat changerait avec le filtre (30 jours, 12 mois...)
+ *    et ne se refermerait jamais.
+ * L'état se referme de lui-même quand il y a moins de 3 incidents sur les 5 dernières fiches.
+ * Les deux chiffres se règlent dans l'onglet Paramètres du Google Sheet (RECURRENCE_FENETRE,
+ * RECURRENCE_SEUIL) ; 5 et 3 servent si l'onglet ne les donne pas.
+ * Renvoie une liste au format des anomalies ouvertes (avec type: 'INCIDENT').
+ */
+var INCIDENTS_FENETRE = 5;   // par défaut : nombre de dernières fiches regardées
+var INCIDENTS_SEUIL = 3;     // par défaut : nombre d'incidents qui rend l'incident récurrent
+
+function tdbIncidentsRecurrents(fiches, questions, reglesParQuestion, aujourdhui, params) {
+  var fenetre = Math.max(1, Math.round(Number(params && params.recurrenceFenetre) || INCIDENTS_FENETRE));
+  var seuil = Math.min(fenetre, Math.max(1, Math.round(Number(params && params.recurrenceSeuil) || INCIDENTS_SEUIL)));
+  var evenements = questions.filter(function (q) {
+    return reglesParQuestion[q.id] && reglesParQuestion[q.id].suivi === 'EVENEMENT';
+  });
+  var historiques = {};   // historiques['E001|H7'] = { fiche, q, constats: [{ date, incident, ficheId, message }] }
+  fiches.forEach(function (f) {
+    if (f.dateVisite > aujourdhui) return;
+    evenements.forEach(function (q) {
+      if (q.service !== f.serviceCode) return;
+      var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
+      if (constat === null) return;
+      var cle = f.etabCode + '|' + q.id;
+      if (!historiques[cle]) historiques[cle] = { fiche: f, q: q, constats: [] };
+      historiques[cle].constats.push({ date: f.dateVisite, incident: constat.anomalie, ficheId: f.id, message: constat.message, niveau: constat.niveau });
+    });
+  });
+
+  var liste = [];
+  Object.keys(historiques).forEach(function (cle) {
+    var h = historiques[cle];
+    var dernieres = h.constats.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+      .slice(-fenetre);
+    var incidents = dernieres.filter(function (c) { return c.incident; });
+    if (incidents.length < seuil) return;
+    var dernier = incidents[incidents.length - 1];
+    liste.push({
+      type: 'INCIDENT', etabCode: h.fiche.etabCode, etabNom: h.fiche.etabNom,
+      serviceCode: h.fiche.serviceCode, serviceNom: h.fiche.serviceNom, questionId: h.q.id, libelle: h.q.libelle,
+      niveau: dernier.niveau, message: dernier.message, statut: 'OUVERTE',
+      debut: incidents[0].date, derniereConstatation: dernier.date, ficheId: dernier.ficheId,
+      nbConstats: incidents.length, fenetre: dernieres,
+      jours: tdbJoursEntre(incidents[0].date, aujourdhui)
+    });
+  });
+  return liste.sort(function (a, b) { return a.debut < b.debut ? -1 : 1; });
 }
 
 /**
