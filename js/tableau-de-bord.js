@@ -289,8 +289,8 @@ function dessinerTableau(t, texteSource) {
   var html =
     '<p class="petit source-tableau">' + echapper(texteSource) +
     ' Période : ' + dateLisible(t.periode.debut) + ' au ' + dateLisible(t.periode.fin) + '. ' +
-    '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' +
-    ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>';
+    '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' /* +
+    ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>' */;
 
   html += htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
