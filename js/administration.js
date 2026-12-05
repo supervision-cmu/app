@@ -247,7 +247,7 @@ function htmlPinProvisoire() {
   var p = adminPinMontre;
   return '<div class="carte encart-pin" role="status">' +
     '<strong>PIN provisoire de ' + echapper(p.nom) + ' (' + echapper(p.code) + ')</strong>' +
-    '<div class="pin-provisoire">' + echapper(p.pin.substring(0, 3) + ' ' + p.pin.substring(3)) + '</div>' +
+    '<div class="pin-provisoire">' + echapper(p.pin) + '</div>' +
     '<p class="petit">Transmettez-le à l\'agent : il ne sera plus affiché. À sa première connexion, ' +
     'l\'application lui proposera de choisir son propre PIN.</p>' +
     '<div class="boutons"><button class="bouton" onclick="partagerPinProvisoire()">Partager</button>' +
