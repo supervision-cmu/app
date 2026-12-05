@@ -59,6 +59,23 @@ async function seConnecter(evenement) {
   }
 }
 
+/**
+ * Vrai si aucun établissement n'est attribué à l'utilisateur (colonne vide dans l'onglet Agents).
+ * Un ADMIN reçoit toujours tous les établissements : il n'est jamais dans ce cas.
+ */
+function sansEtablissement() {
+  var config = configuration();
+  return !config || config.etablissements.length === 0;
+}
+
+/** Message affiché à la place des services et du tableau de bord. */
+function htmlSansEtablissement() {
+  return '<div class="carte"><h2>Aucun établissement</h2>' +
+    '<p>Aucun établissement ne vous est attribué : vous ne pouvez ni remplir de fiche, ni suivre un tableau de bord.</p>' +
+    '<p class="petit">Contactez l\'administrateur. Dès qu\'il vous en attribue un, il apparaît ici à la synchronisation suivante ' +
+    '(menu ☰ > Synchroniser maintenant).</p></div>';
+}
+
 /* ---------- Changer mon PIN (menu ☰) ---------- */
 
 var ecranAvantPin = '';   // écran à réafficher en sortant (un formulaire en cours reste intact)

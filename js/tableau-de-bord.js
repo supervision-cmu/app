@@ -37,6 +37,10 @@ var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'I
 /** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
 async function afficherTableauDeBord() {
   afficherEcran('ecran-tableau');
+  if (sansEtablissement()) {   // colonne Etablissements vide : rien à suivre
+    document.getElementById('ecran-tableau').innerHTML = '<h2>Tableau de bord</h2>' + htmlSansEtablissement();
+    return;
+  }
   document.getElementById('ecran-tableau').innerHTML =
     '<h2>Tableau de bord</h2>' + htmlFiltresTableau() +
     '<div id="tdb-contenu"><p class="petit">Calcul en cours…</p></div>';
@@ -47,6 +51,8 @@ async function afficherTableauDeBord() {
 
 /** Après une synchronisation : les fiches du téléphone ont pu changer, celles du serveur aussi. */
 function rafraichirTableauDeBord() {
+  // Établissements attribués ou retirés entre-temps : on redessine tout l'écran
+  if (sansEtablissement() || !document.getElementById('tdb-contenu')) { afficherTableauDeBord(); return; }
   calculerEtAfficher();
   actualiserDonneesTableau();
 }

@@ -28,6 +28,11 @@ function afficherEcranChoix() {
   if (!peutCreerFiche()) { afficherListe(); return; }
   var config = configuration();
   var agent = agentConnecte();
+  if (sansEtablissement()) {   // colonne Etablissements vide : rien à remplir
+    document.getElementById('ecran-choix').innerHTML = htmlSansEtablissement();
+    afficherEcran('ecran-choix');
+    return;
+  }
   if (!choixDate) choixDate = aujourdhui();
   // Par défaut : le (premier) établissement de l'agent
   if (!choixEtablissement && agent.etablissements && agent.etablissements.length) choixEtablissement = agent.etablissements[0];
@@ -70,6 +75,8 @@ function basculerChangerVisite() {
 
 /** Affiche la carte de la visite et la liste des services, avec l'état de la fiche du jour. */
 function afficherServices() {
+  // Après une synchronisation, les établissements attribués ont pu changer : on redessine tout l'écran
+  if (!document.getElementById('carte-visite') || sansEtablissement()) { afficherEcranChoix(); return; }
   var carte = document.getElementById('carte-visite');
   var zone = document.getElementById('zone-services');
   var etab = trouver(configuration().etablissements, 'code', choixEtablissement);

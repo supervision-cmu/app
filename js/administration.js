@@ -101,12 +101,15 @@ function dessinerListeAgents() {
   document.getElementById('liste-agents').innerHTML = liste.length === 0
     ? '<li class="petit">Aucun agent ne correspond.</li>'
     : liste.map(function (a) {
-      var etabs = a.etablissements.length ? a.etablissements.map(nomEtablissementAdmin).join(', ') : 'tous les établissements';
+      // Un ADMIN voit tout ; pour les autres, aucune case cochée = aucun établissement
+      var etabs = a.role === 'ADMIN' ? 'tous les établissements'
+        : a.etablissements.length ? a.etablissements.map(nomEtablissementAdmin).join(', ') : 'aucun établissement';
       return '<li><button class="ligne-agent' + (a.actif ? '' : ' inactif') + '" onclick="ouvrirFicheAgent(\'' + echapper(a.code) + '\')">' +
         '<strong>' + echapper(a.nom || '(sans nom)') + '</strong> ' +
         (a.actif ? '' : '<span class="badge-agent">Inactif</span> ') +
         (a.actif && a.etatPin === 'provisoire' ? '<span class="badge-agent badge-attente">PIN à changer</span> ' : '') +
         (a.etatPin === 'vide' ? '<span class="badge-agent badge-erreur">Sans PIN</span> ' : '') +
+        (a.actif && a.role !== 'ADMIN' && a.etablissements.length === 0 ? '<span class="badge-agent badge-erreur">Sans établissement</span> ' : '') +
         '<span class="petit">' + echapper(a.code) + ' · ' + libelleRole(a.role) + ' · ' + echapper(etabs) +
         (a.dernierContact ? ' · vu le ' + dateLisible(a.dernierContact.substring(0, 10)) : '') + '</span>' +
         '</button></li>';
@@ -159,7 +162,8 @@ function ouvrirFicheAgent(code) {
     '    <label>Rôle<select id="admin-role"' + (estMoi ? ' disabled' : '') + '>' + roles + '</select>' +
     '      <span class="petit">' + aideRoles + '.</span></label>' +
     '    <fieldset class="etabs-admin"><legend>Établissements</legend>' +
-    '      <p class="petit">Aucun coché : tous les établissements.</p>' + cases + '</fieldset>' +
+    '      <p class="petit">Agent et superviseur : cochez au moins un établissement, sinon le compte n\'a accès à aucun. ' +
+    'Un administrateur a accès à tous, quelle que soit cette liste.</p>' + cases + '</fieldset>' +
     '    <label>Téléphone <span class="petit">(facultatif)</span><input id="admin-telephone" type="tel" value="' + echapper(a.telephone) + '" maxlength="30"></label>' +
     '    <label class="case-etab"><input type="checkbox" id="admin-actif"' + (a.actif ? ' checked' : '') + (estMoi ? ' disabled' : '') + '> ' +
     '      Actif <span class="petit">(décocher pour suspendre l\'accès sans rien effacer)</span></label>' +

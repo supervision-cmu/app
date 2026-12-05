@@ -14,7 +14,8 @@ var MODE_DEMO = (CONFIG.URL_API === '');
 
 /** Comptes de démonstration (code -> informations). */
 var AGENTS_DEMO = {
-  'DEMO': { pin: '1234', code: 'DEMO', nom: 'Superviseur démo', role: 'SUPERVISEUR' },
+  // Un superviseur a ses établissements (une liste vide voudrait dire : aucun)
+  'DEMO': { pin: '1234', code: 'DEMO', nom: 'Superviseur démo', role: 'SUPERVISEUR', etablissements: ['E001', 'E002', 'E003', 'E004', 'E005'] },
   // A001 a un PÉRIMÈTRE : il suit les anomalies des établissements E001 et E005, même relevées par ses collègues
   'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'] },
   // ADMIN : ouvre la console d'administration (menu ☰ > Administration)
@@ -231,8 +232,10 @@ function connexionDemo(code, pin) {
   if (!agent || agent.pin !== pin || agent.actif === false) {
     return { ok: false, erreur: 'Démo : utilisez DEMO, A001 ou ADMIN, avec le PIN 1234' };
   }
+  // Comme le serveur : sans établissement (et pas ADMIN), la liste des établissements est vide
+  var sansEtab = agent.role !== 'ADMIN' && !(agent.etablissements || []).length;
   return {
-    ok: true, jeton: 'demo', config: CONFIG_DEMO,
+    ok: true, jeton: 'demo', config: sansEtab ? Object.assign({}, CONFIG_DEMO, { etablissements: [] }) : CONFIG_DEMO,
     agent: { code: agent.code, nom: agent.nom, role: agent.role,
              etablissements: agent.etablissements || [], pinAChanger: !!agent.provisoire }
   };
