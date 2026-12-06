@@ -195,10 +195,11 @@ function changerPinDemo(code, actuel, nouveau) {
  * sur AGENTS_DEMO (gardé jusqu'au rechargement de la page).
  */
 function adminDemo(action, donnees, codeAdmin) {
+  if (donnees.type) return referentielDemo(action, donnees);   // établissements, services, sous-services
   function liste() {
     return Object.keys(AGENTS_DEMO).map(function (code, i) {
       var a = AGENTS_DEMO[code];
-      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [], fonction: a.fonction || '',
+      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [], fonction: a.fonction || '', sousService: a.sousService || '',
                telephone: a.telephone || '', actif: a.actif !== false,
                etatPin: a.provisoire ? 'provisoire' : 'choisi', dernierContact: '' };
     });
@@ -217,11 +218,11 @@ function adminDemo(action, donnees, codeAdmin) {
       if (AGENTS_DEMO[a.code]) return { ok: false, erreur: 'Le code ' + a.code + ' existe déjà.' };
       var pin = pinAuHasard();
       AGENTS_DEMO[a.code] = { pin: pin, provisoire: true, code: a.code, nom: a.nom, role: a.role,
-                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction };
+                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction, sousService: a.sousService };
       return { ok: true, agents: liste(), pinProvisoire: pin, code: a.code };
     }
     if (a.code === codeAdmin && (a.role !== 'ADMIN' || !a.actif)) return { ok: false, erreur: 'Vous ne pouvez pas retirer vos propres droits d\'administrateur.' };
-    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction });
+    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction, sousService: a.sousService });
     return { ok: true, agents: liste() };
   }
   if (donnees.cible === codeAdmin) return { ok: false, erreur: 'Impossible sur votre propre compte.' };
@@ -244,7 +245,7 @@ function connexionDemo(code, pin) {
   var sansEtab = agent.role !== 'ADMIN' && !(agent.etablissements || []).length;
   return {
     ok: true, jeton: 'demo', config: sansEtab ? Object.assign({}, CONFIG_DEMO, { etablissements: [] }) : CONFIG_DEMO,
-    agent: { code: agent.code, nom: agent.nom, role: agent.role, fonction: agent.fonction || '',
+    agent: { code: agent.code, nom: agent.nom, role: agent.role, fonction: agent.fonction || '', sousService: agent.sousService || '',
              etablissements: agent.etablissements || [], pinAChanger: !!agent.provisoire }
   };
 }
@@ -314,4 +315,88 @@ function rendreCoherent(reponses) {
   partDe('H7', 'H6', 0, 0.3);
   partDe('U2', 'U1', 0, 0.5);      // urgences
   partDe('U13', 'U12', 0, 0.6);
+}
+
+/* ---------------------------------------------------------------------
+ *  Démonstration de la console : établissements, services, sous-services.
+ *  Mêmes règles que le serveur (9_Referentiels.gs), sur des lignes gardées en mémoire ;
+ *  CONFIG_DEMO est reconstruite après chaque modification.
+ * --------------------------------------------------------------------- */
+var REF_DEMO = null;
+
+function referentielDemo(action, d) {
+  if (!REF_DEMO) {
+    // Première fois : les lignes « du Sheet » d'après la configuration de démonstration
+    var vus = {};
+    REF_DEMO = {
+      SERVICES: CONFIG_DEMO.services.map(function (s) { return { code: s.code, nom: s.nom, ordre: s.ordre, description: s.description || '', actif: true }; }),
+      ETABLISSEMENTS: CONFIG_DEMO.etablissements.map(function (e) {
+        return { code: e.code, nom: e.nom, district: e.district || '', region: e.region || '', type: e.type || '', services: (e.services || []).slice(), actif: true };
+      }),
+      SOUS_SERVICES: []
+    };
+    (CONFIG_DEMO.sousServices || []).forEach(function (s) {
+      var cle = s.fonction + '|' + s.code;
+      if (vus[cle]) { vus[cle].etablissements.push(s.etab); return; }
+      vus[cle] = { fonction: s.fonction, code: s.code, nom: s.nom, ordre: s.ordre, etablissements: [s.etab], actif: true };
+      REF_DEMO.SOUS_SERVICES.push(vus[cle]);
+    });
+  }
+  var type = d.type, lignes = REF_DEMO[type];
+  var numeroter = function () { return lignes.map(function (x, i) { return Object.assign({ ligne: i + 2 }, x); }); };
+  var cle = function (x) { return type === 'SOUS_SERVICES' ? x.fonction + '|' + x.code : x.code; };
+  if (action === 'adminListerReferentiel') return { ok: true, lignes: numeroter() };
+
+  if (action === 'adminEnregistrerReferentiel') {
+    var v = Object.assign({}, d.valeurs);
+    if (!/^[A-Z0-9_-]{2,20}$/.test(v.code || '')) return { ok: false, erreur: 'Code : de 2 à 20 lettres, chiffres, _ ou -, sans espace ni accent.' };
+    if (!v.nom) return { ok: false, erreur: 'Indiquez le nom.' };
+    if (type === 'SOUS_SERVICES' && !REF_DEMO.SERVICES.some(function (s) { return s.code === v.fonction; })) return { ok: false, erreur: 'Service inconnu : ' + v.fonction + '.' };
+    v.ordre = v.ordre === '' ? '' : Number(v.ordre);
+    var ligne = Number(d.ligne) || 0;
+    if (ligne === 0) {
+      if (lignes.some(function (x) { return cle(x) === cle(v); })) return { ok: false, erreur: 'Le code ' + v.code + ' existe déjà' + (type === 'SOUS_SERVICES' ? ' pour ce service' : '') + '.' };
+      lignes.push(v);
+    } else {
+      if (!lignes[ligne - 2] || cle(lignes[ligne - 2]) !== cle(v)) return { ok: false, erreur: 'L\'onglet a changé entre-temps (ou le code a été modifié). Rechargez la liste.' };
+      lignes[ligne - 2] = v;
+    }
+  }
+
+  if (action === 'adminSupprimerReferentiel') {
+    var x = lignes[d.ligne - 2];
+    if (!x || x.code !== d.code) return { ok: false, erreur: 'L\'onglet a changé entre-temps. Rechargez la liste.' };
+    var fiches = toutesLesFiches();
+    var usages = [];
+    var compter = function (n, nom) { if (n) usages.push(n + ' ' + nom + (n > 1 ? 's' : '')); };
+    if (type === 'ETABLISSEMENTS') {
+      compter(fiches.filter(function (f) { return f.etabCode === x.code; }).length, 'fiche');
+      compter(Object.keys(AGENTS_DEMO).filter(function (c) { return (AGENTS_DEMO[c].etablissements || []).indexOf(x.code) >= 0; }).length, 'agent');
+      compter(REF_DEMO.SOUS_SERVICES.filter(function (s) { return s.etablissements.indexOf(x.code) >= 0; }).length, 'sous-service');
+    } else if (type === 'SERVICES') {
+      compter(fiches.filter(function (f) { return f.serviceCode === x.code; }).length, 'fiche');
+      compter(CONFIG_DEMO.questions.filter(function (q) { return q.service === x.code; }).length, 'question');
+      compter(REF_DEMO.SOUS_SERVICES.filter(function (s) { return s.fonction === x.code; }).length, 'sous-service');
+    } else {
+      compter(fiches.filter(function (f) { return f.serviceCode === x.fonction && f.sousServiceCode === x.code; }).length, 'fiche');
+    }
+    if (usages.length) return { ok: false, erreur: 'Suppression impossible : utilisé par ' + usages.join(', ') + '. Décochez plutôt « Actif » : il disparaîtra des téléphones sans rien perdre.' };
+    lignes.splice(d.ligne - 2, 1);
+  }
+
+  // Configuration reconstruite à partir des lignes actives (comme lireConfiguration du serveur)
+  var actifs = function (t) { return REF_DEMO[t].filter(function (y) { return y.actif; }); };
+  var parOrdre = function (a, b) { return (Number(a.ordre) || 0) - (Number(b.ordre) || 0); };
+  CONFIG_DEMO.services = actifs('SERVICES').sort(parOrdre).map(function (s) { return { code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0, description: s.description }; });
+  CONFIG_DEMO.etablissements = actifs('ETABLISSEMENTS').map(function (e) {
+    return { code: e.code, nom: e.nom, district: e.district, region: e.region, type: e.type, services: e.services.slice() };
+  });
+  CONFIG_DEMO.sousServices = [];
+  actifs('SOUS_SERVICES').sort(parOrdre).forEach(function (s) {
+    (s.etablissements.length ? s.etablissements : CONFIG_DEMO.etablissements.map(function (e) { return e.code; })).forEach(function (etab) {
+      CONFIG_DEMO.sousServices.push({ etab: etab, fonction: s.fonction, code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0 });
+    });
+  });
+  CONFIG_DEMO.version = 'demo-' + Date.now();
+  return { ok: true, lignes: numeroter(), config: JSON.parse(JSON.stringify(CONFIG_DEMO)) };
 }

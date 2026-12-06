@@ -35,11 +35,16 @@ function afficherEcranChoix() {
     return;
   }
   if (!choixDate) choixDate = aujourdhui();
-  // Par défaut : le (premier) établissement de l'agent
-  if (!choixEtablissement && agent.etablissements && agent.etablissements.length) choixEtablissement = agent.etablissements[0];
+  // Par défaut : le premier établissement de l'agent présent dans sa configuration.
+  // Aussi quand le choix mémorisé n'est pas (ou plus) dans sa liste : agent précédent sur le même téléphone,
+  // établissement retiré, code mal saisi dans l'onglet Agents...
+  if (!trouver(config.etablissements, 'code', choixEtablissement)) {
+    var siens = (agent.etablissements || []).filter(function (code) { return trouver(config.etablissements, 'code', code); });
+    choixEtablissement = siens.length ? siens[0] : (config.etablissements.length === 1 ? config.etablissements[0].code : '');
+  }
   // Par défaut : la grande fonction de l'agent (colonne Fonction de l'onglet Agents) ; vide = toutes
   if (choixFonction === null) choixFonction = agent.fonction || '';
-  var optionsFonctions = '<option value="">Toutes les fonctions</option>';
+  var optionsFonctions = '<option value="">Tous les services</option>';
   config.services.forEach(function (s) {
     optionsFonctions += '<option value="' + echapper(s.code) + '"' + (s.code === choixFonction ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
   });
@@ -63,7 +68,7 @@ function afficherEcranChoix() {
     '  <label>Établissement' +
     '    <select id="choix-etablissement" onchange="choixEtablissement = this.value; afficherServices()">' + options + '</select>' +
     '  </label>' +
-    '  <label>Fonction' +
+    '  <label>Service' +
     '    <select id="choix-fonction" onchange="choixFonction = this.value; afficherServices()">' + optionsFonctions + '</select>' +
     '  </label>' +
     '  <label>Date de la visite' +
@@ -126,7 +131,19 @@ function afficherServices() {
   }
   html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
   var nbValidees = 0;
+  var groupe = '';   // service dont on affiche les sous-services ('' = aucun groupe ouvert)
   etats.forEach(function (e) {
+    // Les sous-services d'un service sont regroupés sous son nom, en retrait ; un service sans sous-service reste seul
+    var nouveauGroupe = e.service.sousCode ? e.service.fonction : '';
+    if (nouveauGroupe !== groupe) {
+      if (groupe) html += '</div>';
+      if (nouveauGroupe) {
+        var nb = etats.filter(function (x) { return x.service.sousCode && x.service.fonction === nouveauGroupe; }).length;
+        html += '<div class="groupe-sous-services" role="group" aria-label="' + echapper(e.service.fonctionNom) + '">' +
+          '<div class="titre-groupe">' + echapper(e.service.fonctionNom) + ' <span class="petit">· ' + nb + ' sous-service' + (nb > 1 ? 's' : '') + '</span></div>';
+      }
+      groupe = nouveauGroupe;
+    }
     // Un bloc bordé : la tuile du service et, quand sa fiche est validée, l'icône de partage à droite du badge.
     // Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
     var code = echapper(e.service.code);
@@ -144,6 +161,7 @@ function afficherServices() {
     }
     html += '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
   });
+  if (groupe) html += '</div>';   // ferme le dernier groupe
   html += '</div>';
   if (nbValidees > 0) {
     html += '<button class="bouton bouton-ligne" onclick="partagerResumeDeLaVisite()">' + ICONE_PARTAGE +
@@ -280,7 +298,22 @@ function ouvrirService(codeService) {
     creeLe: new Date().toISOString(),
     reponses: {}
   };
+  retenirFonctionParDefaut(service.fonction, service.sousCode);
   ouvrirFormulaire(null, nouvelleFiche);
+}
+
+/**
+ * La fonction / le sous-service de la nouvelle fiche devient la valeur par défaut de l'agent
+ * (le serveur l'enregistre aussi à la synchronisation, colonnes H et I de l'onglet Agents).
+ * Les filtres par défaut de la liste et du tableau de bord seront recalculés.
+ */
+function retenirFonctionParDefaut(fonction, sousService) {
+  var session = lireLocal('session', null);
+  if (!session || (session.agent.fonction === fonction && (session.agent.sousService || '') === sousService)) return;
+  session.agent.fonction = fonction;
+  session.agent.sousService = sousService;
+  ecrireLocal('session', session);
+  filtresParDefautPour = '';
 }
 
 /** Services d'un établissement qui ont au moins une question, dans l'ordre de l'onglet Services. */

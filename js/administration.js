@@ -24,6 +24,7 @@ var ROLES_ADMIN = [
 /** Menu « Administration ». */
 function ouvrirAdministration() {
   adminPinMontre = null;
+  adminRef = {};   // établissements, services, sous-services : relus du Sheet à chaque ouverture (referentiels.js)
   afficherEcran('ecran-admin');
   document.getElementById('contenu-admin').innerHTML = '<p class="petit">Chargement des agents…</p>';
   chargerAgentsAdmin();
@@ -70,9 +71,11 @@ function libelleRole(code) {
 
 /** Écran principal : PIN provisoire à transmettre (s'il y en a un), résumé, recherche, liste. */
 function dessinerAdmin() {
+  if (adminOnglet !== 'AGENTS') { dessinerReferentiel(); return; }   // autres onglets : referentiels.js
   var actifs = adminAgents.filter(function (a) { return a.actif; });
   var aChanger = actifs.filter(function (a) { return a.etatPin !== 'choisi'; }).length;
   document.getElementById('contenu-admin').innerHTML =
+    htmlOngletsAdmin() +
     htmlPinProvisoire() +
     '<div class="carte">' +
     '  <div class="entete-admin"><h2>Agents</h2>' +
@@ -161,15 +164,19 @@ function ouvrirFicheAgent(code) {
     '    <label>Nom et prénoms<input id="admin-nom" value="' + echapper(a.nom) + '" required maxlength="80"></label>' +
     '    <label>Rôle<select id="admin-role"' + (estMoi ? ' disabled' : '') + '>' + roles + '</select>' +
     '      <span class="petit">' + aideRoles + '.</span></label>' +
-    '    <fieldset class="etabs-admin"><legend>Établissements</legend>' +
+    '    <fieldset class="etabs-admin" onchange="remplirSousServicesAdmin()"><legend>Établissements</legend>' +
     '      <p class="petit">Agent et superviseur : cochez au moins un établissement, sinon le compte n\'a accès à aucun. ' +
     'Un administrateur a accès à tous, quelle que soit cette liste.</p>' + cases + '</fieldset>' +
     '    <label>Téléphone <span class="petit">(facultatif)</span><input id="admin-telephone" type="tel" value="' + echapper(a.telephone) + '" maxlength="30"></label>' +
-    // Grande fonction proposée par défaut dans « Ma visite » (l'agent peut en changer)
-    '    <label>Fonction par défaut <span class="petit">(facultatif)</span><select id="admin-fonction"><option value="">Toutes les fonctions</option>' +
+    // Service proposé par défaut dans « Ma visite » (l'agent peut en changer)
+    '    <label>Service par défaut <span class="petit">(facultatif)</span><select id="admin-fonction" onchange="remplirSousServicesAdmin()"><option value="">Tous les services</option>' +
     configuration().services.map(function (s) {
       return '<option value="' + echapper(s.code) + '"' + (s.code === (a.fonction || '') ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
     }).join('') + '</select></label>' +
+    // Sous-service par défaut : sert de filtre par défaut (tableau de bord, liste des fiches).
+    // Sa liste dépend du service et des établissements cochés : remplie par remplirSousServicesAdmin.
+    '    <label>Sous-service par défaut <span class="petit">(facultatif)</span>' +
+    '      <select id="admin-sous-service" data-initial="' + echapper(a.sousService || '') + '"></select></label>' +
     '    <label class="case-etab"><input type="checkbox" id="admin-actif"' + (a.actif ? ' checked' : '') + (estMoi ? ' disabled' : '') + '> ' +
     '      Actif <span class="petit">(décocher pour suspendre l\'accès sans rien effacer)</span></label>' +
     '    <p id="message-admin" class="message-erreur"></p>' +
@@ -182,7 +189,46 @@ function ouvrirFicheAgent(code) {
       '    <button class="bouton bouton-danger" onclick="supprimerAgentAdmin(\'' + echapper(a.code) + '\')">🗑 Supprimer l\'agent</button>' +
       '  </div>') +
     '</div>';
+  remplirSousServicesAdmin();
   window.scrollTo(0, 0);
+}
+
+/**
+ * Liste « Sous-service par défaut » liée au « Service par défaut » : seulement les sous-services de ce service,
+ * dans les établissements cochés (aucun coché = tous). Appelée à l'ouverture de la fiche de l'agent,
+ * puis à chaque changement de service ou d'établissement. Le choix en cours est gardé s'il reste valable.
+ */
+function remplirSousServicesAdmin() {
+  var liste = document.getElementById('admin-sous-service');
+  if (!liste) return;
+  var service = document.getElementById('admin-fonction').value;
+  var actuel = liste.options.length ? liste.value : liste.getAttribute('data-initial');   // premier remplissage : valeur enregistrée
+  var coches = Array.prototype.map.call(document.querySelectorAll('#ecran-admin input[name=etab]:checked'), function (c) { return c.value; });
+  var vus = {};
+  var choix = (configuration().sousServices || []).filter(function (x) {
+    if (x.fonction !== service || vus[x.code]) return false;
+    if (coches.length && coches.indexOf(x.etab) < 0 && x.code !== actuel) return false;   // la valeur enregistrée reste visible
+    vus[x.code] = true;
+    return true;
+  });
+  if (!service) {
+    liste.innerHTML = '<option value="">— Choisissez d\'abord un service —</option>';
+  } else if (choix.length === 0) {
+    // Le service peut avoir des sous-services… mais seulement dans des établissements non cochés :
+    // on le dit, sinon l'administrateur croit que la liste est cassée.
+    var ailleurs = (configuration().sousServices || []).filter(function (x) { return x.fonction === service; });
+    var etabsAilleurs = ailleurs.map(function (x) { return x.etab; })
+      .filter(function (c, i, t) { return t.indexOf(c) === i; })
+      .map(function (c) { return nomEtablissementAdmin(c); });
+    liste.innerHTML = ailleurs.length
+      ? '<option value="">Aucun sous-service dans les établissements cochés (il y en a pour : ' + echapper(etabsAilleurs.join(', ')) + ')</option>'
+      : '<option value="">Aucun sous-service pour ce service</option>';
+  } else {
+    liste.innerHTML = '<option value="">Aucun (tout le service)</option>' + choix.map(function (x) {
+      return '<option value="' + echapper(x.code) + '"' + (x.code === actuel ? ' selected' : '') + '>' + echapper(x.nom) + '</option>';
+    }).join('');
+  }
+  liste.disabled = choix.length === 0;
 }
 
 /** Bouton « Créer l'agent » / « Enregistrer ». */
@@ -198,7 +244,9 @@ async function enregistrerAgentAdmin(evenement) {
     role: document.getElementById('admin-role').value,
     etablissements: Array.prototype.map.call(formulaire.querySelectorAll('input[name=etab]:checked'), function (c) { return c.value; }),
     telephone: document.getElementById('admin-telephone').value.trim(),
+    // Les deux listes sont liées : le sous-service appartient toujours au service choisi
     fonction: document.getElementById('admin-fonction').value,
+    sousService: document.getElementById('admin-sous-service').value,
     actif: document.getElementById('admin-actif').checked
   };
   bouton.disabled = true;

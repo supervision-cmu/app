@@ -181,6 +181,10 @@ function seDeconnecter() {
   effacerLocal('derniereSynchro');
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
+  // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut
+  choixEtablissement = ''; choixFonction = null; choixDate = '';
+  filtreService = ''; filtreEtab = ''; filtresParDefautPour = '';
+  tdbFiltres.service = ''; tdbFiltres.etab = ''; tdbFiltres.agent = '';
   effacerLocal('dernierTableau');              // ancienne copie du tableau de bord (versions 1.3)
   effacerGrand('donneesTableau').catch(function () {});   // données du tableau de bord (IndexedDB)
   tdbDonnees = undefined;                       // et leur copie en mémoire

@@ -37,6 +37,7 @@ var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'I
 /** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
 async function afficherTableauDeBord() {
   afficherEcran('ecran-tableau');
+  appliquerFiltresParDefaut();   // sous-service, sinon fonction, sinon établissement de l'agent (liste.js)
   if (sansEtablissement()) {   // colonne Etablissements vide : rien à suivre
     document.getElementById('ecran-tableau').innerHTML = '<h2>Tableau de bord</h2>' + htmlSansEtablissement();
     return;
