@@ -150,6 +150,7 @@ function fusionnerDonnees(ancien, reponse) {
 /**
  * Transforme les fiches COMPACTES du serveur en fiches normales (même forme que celles du téléphone).
  * Compacte : [id, dateVisite, etabCode, serviceCode, agentCode, modifieLe, statut, n°colonne, valeur, ...]
+ * serviceCode peut porter le sous-service : 'URGENCES|URG_PED' (format v2).
  */
 function fichesDepuisDonnees(donnees) {
   if (!donnees) return [];
@@ -158,6 +159,8 @@ function fichesDepuisDonnees(donnees) {
   config.questions.forEach(function (q) { questions[q.id] = q; });
   config.etablissements.forEach(function (e) { etabs[e.code] = e.nom; });
   config.services.forEach(function (s) { services[s.code] = s.nom; });
+  var sousNoms = {};   // sousNoms['URGENCES|URG_PED'] = 'Urgence de pédiatrie'
+  (config.sousServices || []).forEach(function (x) { sousNoms[x.fonction + '|' + x.code] = x.nom; });
   return Object.keys(donnees.fiches).map(function (id) {
     var l = donnees.fiches[id];
     var reponses = {};
@@ -165,8 +168,11 @@ function fichesDepuisDonnees(donnees) {
       var idQuestion = donnees.colonnes[l[i]];
       reponses[idQuestion] = reponseDepuisCompacte(l[i + 1], questions[idQuestion]);
     }
+    var morceaux = String(l[3]).split('|');   // 'URGENCES|URG_PED' -> fonction + sous-service
+    var sousCode = morceaux[1] || '';
     return { id: l[0], dateVisite: l[1], etabCode: l[2], etabNom: etabs[l[2]] || l[2],
-             serviceCode: l[3], serviceNom: services[l[3]] || l[3],
+             serviceCode: morceaux[0], serviceNom: services[morceaux[0]] || morceaux[0],
+             sousServiceCode: sousCode, sousServiceNom: sousCode ? (sousNoms[l[3]] || sousCode) : '',
              agentCode: l[4], agentNom: donnees.noms[l[4]] || l[4],
              modifieLe: l[5], statut: 'VALIDEE', reponses: reponses };
   });
@@ -249,7 +255,7 @@ function htmlFiltresTableau() {
     optionTdb('36500', 'Depuis le début', tdbFiltres.jours) + '</select>';
 
   html += '<select onchange="changerFiltreTableau(\'service\', this.value)">' + optionTdb('', 'Tous les services', tdbFiltres.service);
-  config.services.forEach(function (s) { html += optionTdb(s.code, s.nom, tdbFiltres.service); });
+  choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.service); });
   html += '</select>';
 
   html += '<select onchange="changerFiltreTableau(\'etab\', this.value)">' + optionTdb('', 'Tous les établissements', tdbFiltres.etab);
@@ -662,7 +668,7 @@ function exporterCsv() {
   var debut = tdbDateMoinsJours(aujourdhui(), Number(tdbFiltres.jours) - 1);
   var fiches = fichesVisibles().filter(function (f) {
     return f.statut === 'VALIDEE' && f.dateVisite >= debut &&
-      (!tdbFiltres.service || f.serviceCode === tdbFiltres.service) &&
+      serviceCorrespond(f, tdbFiltres.service) &&
       (!tdbFiltres.etab || f.etabCode === tdbFiltres.etab) &&
       (!tdbFiltres.agent || f.agentCode === tdbFiltres.agent);
   });
@@ -675,7 +681,7 @@ function exporterCsv() {
 
   fiches.forEach(function (f) {
     var conformite = conformiteDeLaFiche(f);
-    var ligne = [f.dateVisite, f.etabNom, f.serviceNom, f.agentNom, conformite === null ? '' : conformite];
+    var ligne = [f.dateVisite, f.etabNom, libelleService(f), f.agentNom, conformite === null ? '' : conformite];
     questions.forEach(function (q) {
       var r = f.reponses[q.id];
       ligne.push(r && q.service === f.serviceCode ? texteReponse(q, r) : '');

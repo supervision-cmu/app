@@ -17,7 +17,8 @@ var AGENTS_DEMO = {
   // Un superviseur a ses établissements (une liste vide voudrait dire : aucun)
   'DEMO': { pin: '1234', code: 'DEMO', nom: 'Superviseur démo', role: 'SUPERVISEUR', etablissements: ['E001', 'E002', 'E003', 'E004', 'E005'] },
   // A001 a un PÉRIMÈTRE : il suit les anomalies des établissements E001 et E005, même relevées par ses collègues
-  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'] },
+  // A001 : affecté aux Urgences (grande fonction sélectionnée par défaut dans Ma visite)
+  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'], fonction: 'URGENCES' },
   // ADMIN : ouvre la console d'administration (menu ☰ > Administration)
   'ADMIN': { pin: '1234', code: 'ADMIN', nom: 'Administrateur démo', role: 'ADMIN' }
 };
@@ -118,6 +119,12 @@ var CONFIG_DEMO = {
     {"id": "P7", "service": "PHARMACIE", "sousSection": "", "ordre": 7, "libelle": "Disponibilité d'une bonne connexion internet", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
     {"id": "P8", "service": "PHARMACIE", "sousSection": "", "ordre": 8, "libelle": "Disponibilité de produits sanguins", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null}
   ],
+  // Sous-services (onglet SousServices) : les Urgences de l'Hôpital exemple A sont découpées
+  sousServices: [
+    { etab: 'E001', fonction: 'URGENCES', code: 'URG_MED', nom: 'Urgence de médecine', ordre: 1 },
+    { etab: 'E001', fonction: 'URGENCES', code: 'URG_PED', nom: 'Urgence de pédiatrie', ordre: 2 },
+    { etab: 'E001', fonction: 'URGENCES', code: 'URG_CHIR', nom: 'Urgence chirurgicale', ordre: 3 }
+  ],
   etablissements: [
     { code: 'E001', nom: 'Hôpital exemple A', district: 'District 1', region: 'Région Nord', type: 'CHR', services: [] },
     { code: 'E002', nom: 'Hôpital exemple B', district: 'District 2', region: 'Région Nord', type: 'HG', services: [] },
@@ -191,7 +198,7 @@ function adminDemo(action, donnees, codeAdmin) {
   function liste() {
     return Object.keys(AGENTS_DEMO).map(function (code, i) {
       var a = AGENTS_DEMO[code];
-      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [],
+      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [], fonction: a.fonction || '',
                telephone: a.telephone || '', actif: a.actif !== false,
                etatPin: a.provisoire ? 'provisoire' : 'choisi', dernierContact: '' };
     });
@@ -210,11 +217,11 @@ function adminDemo(action, donnees, codeAdmin) {
       if (AGENTS_DEMO[a.code]) return { ok: false, erreur: 'Le code ' + a.code + ' existe déjà.' };
       var pin = pinAuHasard();
       AGENTS_DEMO[a.code] = { pin: pin, provisoire: true, code: a.code, nom: a.nom, role: a.role,
-                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif };
+                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction };
       return { ok: true, agents: liste(), pinProvisoire: pin, code: a.code };
     }
     if (a.code === codeAdmin && (a.role !== 'ADMIN' || !a.actif)) return { ok: false, erreur: 'Vous ne pouvez pas retirer vos propres droits d\'administrateur.' };
-    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif });
+    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction });
     return { ok: true, agents: liste() };
   }
   if (donnees.cible === codeAdmin) return { ok: false, erreur: 'Impossible sur votre propre compte.' };
@@ -237,7 +244,7 @@ function connexionDemo(code, pin) {
   var sansEtab = agent.role !== 'ADMIN' && !(agent.etablissements || []).length;
   return {
     ok: true, jeton: 'demo', config: sansEtab ? Object.assign({}, CONFIG_DEMO, { etablissements: [] }) : CONFIG_DEMO,
-    agent: { code: agent.code, nom: agent.nom, role: agent.role,
+    agent: { code: agent.code, nom: agent.nom, role: agent.role, fonction: agent.fonction || '',
              etablissements: agent.etablissements || [], pinAChanger: !!agent.provisoire }
   };
 }

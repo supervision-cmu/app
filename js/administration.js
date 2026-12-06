@@ -165,6 +165,11 @@ function ouvrirFicheAgent(code) {
     '      <p class="petit">Agent et superviseur : cochez au moins un établissement, sinon le compte n\'a accès à aucun. ' +
     'Un administrateur a accès à tous, quelle que soit cette liste.</p>' + cases + '</fieldset>' +
     '    <label>Téléphone <span class="petit">(facultatif)</span><input id="admin-telephone" type="tel" value="' + echapper(a.telephone) + '" maxlength="30"></label>' +
+    // Grande fonction proposée par défaut dans « Ma visite » (l'agent peut en changer)
+    '    <label>Fonction par défaut <span class="petit">(facultatif)</span><select id="admin-fonction"><option value="">Toutes les fonctions</option>' +
+    configuration().services.map(function (s) {
+      return '<option value="' + echapper(s.code) + '"' + (s.code === (a.fonction || '') ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+    }).join('') + '</select></label>' +
     '    <label class="case-etab"><input type="checkbox" id="admin-actif"' + (a.actif ? ' checked' : '') + (estMoi ? ' disabled' : '') + '> ' +
     '      Actif <span class="petit">(décocher pour suspendre l\'accès sans rien effacer)</span></label>' +
     '    <p id="message-admin" class="message-erreur"></p>' +
@@ -193,6 +198,7 @@ async function enregistrerAgentAdmin(evenement) {
     role: document.getElementById('admin-role').value,
     etablissements: Array.prototype.map.call(formulaire.querySelectorAll('input[name=etab]:checked'), function (c) { return c.value; }),
     telephone: document.getElementById('admin-telephone').value.trim(),
+    fonction: document.getElementById('admin-fonction').value,
     actif: document.getElementById('admin-actif').checked
   };
   bouton.disabled = true;

@@ -180,7 +180,7 @@ function traiterResultatsEnvoi(resultats) {
       var versionServeur = resultat.fiche;
       versionServeur.etatEnvoi = 'envoyee';
       enregistrerFicheLocale(versionServeur);
-      afficherMessage(fiche.etabNom + ' / ' + fiche.serviceNom + ' : ' + resultat.message);
+      afficherMessage(fiche.etabNom + ' / ' + libelleService(fiche) + ' : ' + resultat.message);
     } else {
       // Erreur sans version serveur : la fiche reste « à envoyer », avec le message d'erreur
       fiche.messageEnvoi = resultat.message;

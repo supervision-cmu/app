@@ -105,7 +105,7 @@ function dessinerFormulaire(numeroSection) {
     '<div class="entete-fiche">' +
     '  <div class="ligne-entete">' +
     '    <button class="bouton-retour" onclick="quitterFormulaire()" aria-label="Retour">‹</button>' +
-    '    <div class="titre-fiche"><strong>' + echapper(f.serviceNom) + '</strong>' +
+    '    <div class="titre-fiche"><strong>' + echapper(libelleService(f)) + '</strong>' +
     '      <span class="petit">' + echapper(f.etabNom) + ' · ' + questionsDuService(f.serviceCode).length + ' questions</span></div>' +
     '    <span class="petit sauvegarde">✔ Sauvegardé</span>' +
     '  </div>' +
@@ -147,7 +147,7 @@ function allerALaSection(numero) {
 function chercherFichePrecedente(fiche) {
   var precedentes = toutesLesFiches().filter(function (f) {
     return f.id !== fiche.id && f.statut === 'VALIDEE' && f.etabCode === fiche.etabCode &&
-      f.serviceCode === fiche.serviceCode && f.dateVisite <= fiche.dateVisite;
+      cleDuPoste(f) === cleDuPoste(fiche) && f.dateVisite <= fiche.dateVisite;   // même sous-service
   }).sort(function (a, b) { return a.dateVisite < b.dateVisite ? 1 : -1; });
   return precedentes.length > 0 ? precedentes[0] : null;
 }
@@ -616,7 +616,7 @@ function pointsARegler(fiche) {
  */
 function resumeDeLaFiche(fiche, avecEntete) {
   var texte = avecEntete ? fiche.etabNom + ' · ' + dateLisible(fiche.dateVisite) + '\n' : '';
-  texte += fiche.serviceNom + ' : ';
+  texte += libelleService(fiche) + ' : ';
   var points = pointsARegler(fiche);
   if (points.length === 0) return texte + 'tout est en ordre.\n';
   texte += points.length + ' point(s) à régler\n';

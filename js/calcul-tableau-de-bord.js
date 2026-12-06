@@ -54,6 +54,44 @@
   =====================================================================
 */
 
+/* ---------------------------------------------------------------------
+ *  SOUS-SERVICES (onglet SousServices) : une grande fonction (URGENCES) peut être découpée,
+ *  par établissement, en sous-services (Urgence de médecine, Urgence de pédiatrie...).
+ *  La fiche garde serviceCode = la grande fonction (ses questions) et ajoute sousServiceCode / Nom.
+ *  Une fiche sans sous-service = la grande fonction elle-même, comme avant.
+ * --------------------------------------------------------------------- */
+
+/** Clé du « poste » d'une fiche : 'URGENCES|URG_PED', ou 'ACCUEIL|ACCUEIL' sans sous-service. */
+function cleDuPoste(f) {
+  return f.serviceCode + '|' + (f.sousServiceCode || f.serviceCode);
+}
+
+/** Nom affiché : « Urgences · Urgence de pédiatrie », ou « Accueil ». */
+function libelleService(f) {
+  return f.sousServiceNom ? f.serviceNom + ' · ' + f.sousServiceNom : f.serviceNom;
+}
+
+/** Filtre « service » des écrans : '' = tout ; 'URGENCES' = toute la fonction ; 'URGENCES|URG_PED' = ce sous-service. */
+function serviceCorrespond(f, filtre) {
+  if (!filtre) return true;
+  return filtre.indexOf('|') < 0 ? f.serviceCode === filtre : cleDuPoste(f) === filtre;
+}
+
+/** Choix du filtre « service » : chaque grande fonction, puis ses sous-services (« — Urgence de pédiatrie »). */
+function choixDuFiltreService(config) {
+  var choix = [];
+  config.services.forEach(function (s) {
+    choix.push({ valeur: s.code, nom: s.nom });
+    var vus = {};
+    (config.sousServices || []).forEach(function (x) {
+      if (x.fonction !== s.code || vus[x.code]) return;
+      vus[x.code] = true;
+      choix.push({ valeur: s.code + '|' + x.code, nom: '— ' + x.nom });
+    });
+  });
+  return choix;
+}
+
 function calculerTableauDeBord(donnees) {
   var config = donnees.config;
   var filtres = donnees.filtres || {};
@@ -70,11 +108,11 @@ function calculerTableauDeBord(donnees) {
     return !filtres.etab || e.code === filtres.etab;
   });
 
-  // Fiches validées du bon lieu / service, toutes dates : sert à l'ÉTAT ACTUEL (alertes, équipements)
+  // Fiches validées du bon lieu / service (ou sous-service), toutes dates : sert à l'ÉTAT ACTUEL (alertes, équipements)
   var fichesLieu = donnees.fiches.filter(function (f) {
     return f.statut === 'VALIDEE' &&
       (!filtres.etab || f.etabCode === filtres.etab) &&
-      (!filtres.service || f.serviceCode === filtres.service);
+      serviceCorrespond(f, filtres.service);
   });
 
   // ... et en plus dans la période et pour l'agent choisi : sert aux STATISTIQUES
@@ -86,7 +124,7 @@ function calculerTableauDeBord(donnees) {
   // Dernière fiche de chaque établissement pour chaque service : derniere['E001|ACCUEIL'] = fiche
   var derniere = {};
   fichesLieu.slice().sort(tdbPlusRecenteDabord).forEach(function (f) {
-    var cle = f.etabCode + '|' + f.serviceCode;
+    var cle = f.etabCode + '|' + f.serviceCode;   // par grande fonction : l'équipement est celui du service
     if (!derniere[cle]) derniere[cle] = f;
   });
 
@@ -155,12 +193,12 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;                 // question non répondue lors de cette visite
 
-      var cle = f.etabCode + '|' + q.id;
+      var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;   // chaque sous-service a ses anomalies
       var anomalie = enCours[cle];
       if (constat.anomalie) {
         if (!anomalie) {                            // nouvelle anomalie
           anomalie = {
-            etabCode: f.etabCode, etabNom: f.etabNom, serviceCode: f.serviceCode, serviceNom: f.serviceNom,
+            etabCode: f.etabCode, etabNom: f.etabNom, serviceCode: f.serviceCode, serviceNom: libelleService(f),
             questionId: q.id, libelle: q.libelle, statut: 'OUVERTE', debut: f.dateVisite, fin: '', nbConstats: 0
           };
           enCours[cle] = anomalie;
@@ -225,10 +263,10 @@ function tdbIncidents(fiches, questions, reglesParQuestion, aujourdhui, debutPer
       if (q.service !== f.serviceCode) return;
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;
-      var cle = f.etabCode + '|' + q.id;
+      var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;
       var g = groupes[cle];
       if (!g) {
-        g = { etabCode: f.etabCode, etabNom: f.etabNom, serviceNom: f.serviceNom, questionId: q.id, libelle: q.libelle,
+        g = { etabCode: f.etabCode, etabNom: f.etabNom, serviceNom: libelleService(f), poste: cleDuPoste(f), questionId: q.id, libelle: q.libelle,
               niveau: constat.niveau, message: constat.message, nbIncidents: 0, nbVisites: 0, total: 0,
               premier: '', dernier: '', dates: [], suite: [] };
         groupes[cle] = g;
@@ -288,7 +326,7 @@ function tdbIncidentsRecurrents(fiches, questions, reglesParQuestion, aujourdhui
       if (q.service !== f.serviceCode) return;
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;
-      var cle = f.etabCode + '|' + q.id;
+      var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;
       if (!historiques[cle]) historiques[cle] = { fiche: f, q: q, constats: [] };
       historiques[cle].constats.push({ date: f.dateVisite, incident: constat.anomalie, ficheId: f.id, message: constat.message, niveau: constat.niveau });
     });
@@ -304,7 +342,7 @@ function tdbIncidentsRecurrents(fiches, questions, reglesParQuestion, aujourdhui
     var dernier = incidents[incidents.length - 1];
     liste.push({
       type: 'INCIDENT', etabCode: h.fiche.etabCode, etabNom: h.fiche.etabNom,
-      serviceCode: h.fiche.serviceCode, serviceNom: h.fiche.serviceNom, questionId: h.q.id, libelle: h.q.libelle,
+      serviceCode: h.fiche.serviceCode, serviceNom: libelleService(h.fiche), poste: cleDuPoste(h.fiche), questionId: h.q.id, libelle: h.q.libelle,
       niveau: dernier.niveau, message: dernier.message, statut: 'OUVERTE',
       debut: incidents[0].date, derniereConstatation: dernier.date, ficheId: dernier.ficheId,
       nbConstats: incidents.length, fenetre: dernieres,

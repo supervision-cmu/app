@@ -22,6 +22,7 @@
 // On mémorise le dernier choix pour ne pas le redemander à chaque fiche
 var choixEtablissement = '';
 var choixDate = '';
+var choixFonction = null;   // grande fonction affichée ('' = toutes) ; null = pas encore choisie
 
 function afficherEcranChoix() {
   // Un superviseur qui vient de modifier ou d'annuler une fiche revient à la liste des fiches
@@ -36,6 +37,12 @@ function afficherEcranChoix() {
   if (!choixDate) choixDate = aujourdhui();
   // Par défaut : le (premier) établissement de l'agent
   if (!choixEtablissement && agent.etablissements && agent.etablissements.length) choixEtablissement = agent.etablissements[0];
+  // Par défaut : la grande fonction de l'agent (colonne Fonction de l'onglet Agents) ; vide = toutes
+  if (choixFonction === null) choixFonction = agent.fonction || '';
+  var optionsFonctions = '<option value="">Toutes les fonctions</option>';
+  config.services.forEach(function (s) {
+    optionsFonctions += '<option value="' + echapper(s.code) + '"' + (s.code === choixFonction ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+  });
 
   // Liste déroulante des établissements, triés par nom (cachée derrière « Changer »)
   var etablissements = config.etablissements.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom); });
@@ -55,6 +62,9 @@ function afficherEcranChoix() {
     '<div class="zone-changer" id="zone-changer" hidden>' +
     '  <label>Établissement' +
     '    <select id="choix-etablissement" onchange="choixEtablissement = this.value; afficherServices()">' + options + '</select>' +
+    '  </label>' +
+    '  <label>Fonction' +
+    '    <select id="choix-fonction" onchange="choixFonction = this.value; afficherServices()">' + optionsFonctions + '</select>' +
     '  </label>' +
     '  <label>Date de la visite' +
     '    <input type="date" id="choix-date" value="' + choixDate + '" max="' + aujourdhui() + '"' +
@@ -87,7 +97,7 @@ function afficherServices() {
     document.getElementById('zone-changer').hidden = false;
     return;
   }
-  var services = servicesDeLEtablissement(choixEtablissement);
+  var services = postesDeLEtablissement(choixEtablissement);   // sous-services à la place des fonctions
   var etats = services.map(function (s) { return etatDuService(s, choixEtablissement, choixDate); });
   var faits = etats.filter(function (e) { return e.statut === 'faite'; }).length;
   var pourcentage = services.length ? Math.round(faits * 100 / services.length) : 0;
@@ -148,7 +158,7 @@ function afficherServices() {
  *  plus le texte, la pastille et le badge à afficher.
  */
 function etatDuService(service, codeEtab, date) {
-  var total = questionsDuService(service.code).length;
+  var total = questionsDuService(service.fonction).length;   // « service » = un poste (voir postesDeLEtablissement)
   var mienne = chercherFicheDuJour(codeEtab, service.code, date);
   var fiche = mienne || chercherFicheDuJourCollegue(codeEtab, service.code, date);
   var e = { service: service, total: total, fiche: fiche, badge: '' };
@@ -176,7 +186,7 @@ function htmlBandeauValidation() {
   var fiche = ficheJusteValidee ? lireFiche(ficheJusteValidee) : null;
   if (!fiche) return '';
   var nombre = pointsARegler(fiche).length;
-  return '<div class="bandeau-validation"><div><strong>✔ ' + echapper(fiche.serviceNom) + ' : fiche validée</strong>' +
+  return '<div class="bandeau-validation"><div><strong>✔ ' + echapper(libelleService(fiche)) + ' : fiche validée</strong>' +
     '<span class="petit">' + (nombre ? nombre + ' point' + (nombre > 1 ? 's' : '') + ' à régler' : 'Tout est en ordre') + '</span></div>' +
     '<button class="bouton" onclick="partagerTexte(resumeDeLaFiche(lireFiche(ficheJusteValidee), true))">Partager le résumé</button>' +
     '<button class="bouton-fermer" onclick="ficheJusteValidee = null; afficherServices()" aria-label="Fermer">×</button></div>';
@@ -237,7 +247,7 @@ function partagerResumeDeLaVisite() {
   var etab = trouver(configuration().etablissements, 'code', choixEtablissement);
   var texte = 'Résumé de la visite · ' + etab.nom + ' · ' + dateLisible(choixDate) + '\n';
   var sansFiche = [];
-  servicesDeLEtablissement(choixEtablissement).forEach(function (s) {
+  postesDeLEtablissement(choixEtablissement).forEach(function (s) {
     var e = etatDuService(s, choixEtablissement, choixDate);
     if (e.statut === 'faite') texte += '\n' + resumeDeLaFiche(e.fiche, false);
     else sansFiche.push(s.nom);
@@ -257,13 +267,14 @@ function ouvrirService(codeService) {
   var config = configuration();
   var agent = agentConnecte();
   var etab = trouver(config.etablissements, 'code', choixEtablissement);
-  var service = trouver(config.services, 'code', codeService);
+  var service = trouver(postesDeLEtablissement(choixEtablissement), 'code', codeService);   // un poste
 
   var nouvelleFiche = {
     id: nouvelIdentifiant(),
     dateVisite: choixDate,
     etabCode: etab.code, etabNom: etab.nom,
-    serviceCode: service.code, serviceNom: service.nom,
+    serviceCode: service.fonction, serviceNom: service.fonctionNom,   // la grande fonction : ses questions
+    sousServiceCode: service.sousCode, sousServiceNom: service.sousNom, // vide = la fonction elle-même
     agentCode: agent.code, agentNom: agent.nom,
     statut: 'BROUILLON', etatEnvoi: 'brouillon',
     creeLe: new Date().toISOString(),
@@ -282,6 +293,27 @@ function servicesDeLEtablissement(codeEtab) {
   });
 }
 
+/**
+ * Tuiles de « Ma visite » : chaque grande fonction de l'établissement (filtrée par choixFonction)
+ * remplacée par ses sous-services (onglet SousServices), ou gardée telle quelle si elle n'en a pas.
+ * Un poste = { code: 'URGENCES|URG_PED' (même forme que cleDuPoste), nom, fonction, fonctionNom, sousCode, sousNom }.
+ */
+function postesDeLEtablissement(codeEtab) {
+  var sous = configuration().sousServices || [];   // ancienne configuration : pas de sous-services
+  var postes = [];
+  servicesDeLEtablissement(codeEtab).forEach(function (s) {
+    if (choixFonction && s.code !== choixFonction) return;
+    var liste = sous.filter(function (x) { return x.etab === codeEtab && x.fonction === s.code; });
+    if (liste.length === 0) {
+      postes.push({ code: s.code + '|' + s.code, nom: s.nom, fonction: s.code, fonctionNom: s.nom, sousCode: '', sousNom: '' });
+    }
+    liste.forEach(function (x) {
+      postes.push({ code: s.code + '|' + x.code, nom: x.nom, fonction: s.code, fonctionNom: s.nom, sousCode: x.code, sousNom: x.nom });
+    });
+  });
+  return postes;
+}
+
 /** Questions d'un service, dans l'ordre (déjà trié par le serveur). */
 function questionsDuService(codeService) {
   return configuration().questions.filter(function (q) { return q.service === codeService; });
@@ -291,7 +323,7 @@ function questionsDuService(codeService) {
 function chercherFicheDuJour(codeEtab, codeService, date) {
   var agent = agentConnecte();
   var fiches = toutesLesFiches().filter(function (f) {
-    return f.etabCode === codeEtab && f.serviceCode === codeService && f.dateVisite === date &&
+    return f.etabCode === codeEtab && cleDuPoste(f) === codeService && f.dateVisite === date &&
       f.agentCode === agent.code && f.statut !== 'SUPPRIMEE';
   });
   return fiches.length > 0 ? fiches[0] : null;
@@ -301,7 +333,7 @@ function chercherFicheDuJour(codeEtab, codeService, date) {
 function chercherFicheDuJourCollegue(codeEtab, codeService, date) {
   var agent = agentConnecte();
   var fiches = toutesLesFiches().filter(function (f) {
-    return f.etabCode === codeEtab && f.serviceCode === codeService && f.dateVisite === date &&
+    return f.etabCode === codeEtab && cleDuPoste(f) === codeService && f.dateVisite === date &&
       f.agentCode !== agent.code && f.statut === 'VALIDEE';
   });
   return fiches.length > 0 ? fiches[0] : null;

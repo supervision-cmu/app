@@ -59,9 +59,9 @@ function afficherListe() {
   var source = (filtreAuteur === 'perimetre' && aUnPerimetre()) ? fichesDuPerimetre() : fichesVisibles();
   var fiches = source.filter(function (f) {
     if (filtreEtat !== 'toutes' && f.etatEnvoi !== filtreEtat) return false;
-    if (filtreService && f.serviceCode !== filtreService) return false;
+    if (!serviceCorrespond(f, filtreService)) return false;   // fonction ou sous-service
     if (recherche) {
-      var texte = (f.etabNom + ' ' + f.serviceNom + ' ' + f.agentNom).toLowerCase();
+      var texte = (f.etabNom + ' ' + libelleService(f) + ' ' + f.agentNom).toLowerCase();
       if (texte.indexOf(recherche) < 0) return false;
     }
     return true;
@@ -75,8 +75,8 @@ function afficherListe() {
 
   // 3. Les filtres (en haut de l'écran)
   var optionsServices = '<option value="">Tous les services</option>';
-  config.services.forEach(function (s) {
-    optionsServices += '<option value="' + echapper(s.code) + '"' + (s.code === filtreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+  choixDuFiltreService(config).forEach(function (s) {   // fonctions puis leurs sous-services
+    optionsServices += '<option value="' + echapper(s.valeur) + '"' + (s.valeur === filtreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
   });
   var html =
     '<h2>Fiches (' + fiches.length + ')</h2>' +
@@ -106,7 +106,7 @@ function afficherListe() {
       '<div class="carte fiche-resume" onclick="ouvrirDetail(\'' + echapper(f.id) + '\')">' +
       '  <div class="infos">' +
       '    <strong>' + echapper(f.etabNom) + '</strong>' +
-      '    <span class="petit">' + echapper(f.serviceNom) + ' · ' + dateLisible(f.dateVisite) +
+      '    <span class="petit">' + echapper(libelleService(f)) + ' · ' + dateLisible(f.dateVisite) +
              (f.agentCode !== agentConnecte().code ? ' · ' + echapper(f.agentNom) : '') +
              (conformite !== null ? ' · Conformité ' + conformite + '\u00a0%' : '') + '</span>' +
              pastilleAnomalies(anomalies) +
@@ -174,7 +174,7 @@ function ouvrirDetail(id) {
   var html =
     '<div class="carte">' +
     '  <h2>' + echapper(f.etabNom) + '</h2>' +
-    '  <div>' + echapper(f.serviceNom) + ' · ' + dateLisible(f.dateVisite) + '</div>' +
+    '  <div>' + echapper(libelleService(f)) + ' · ' + dateLisible(f.dateVisite) + '</div>' +
     '  <div class="petit">Saisie par ' + echapper(f.agentNom) +
          (f.modifieLe ? ' · modifiée le ' + dateHeureLisible(f.modifieLe) : '') + '</div>' +
     '  <div style="margin-top:8px">' + etiquetteEtat(f) + '</div>' +
