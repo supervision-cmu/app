@@ -527,6 +527,7 @@ async function enregistrerFiche(valider) {
   if (valider) {
     fiche.statut = 'VALIDEE';
     fiche.etatEnvoi = 'a_envoyer';
+    retenirFonctionParDefaut(fiche.serviceCode, fiche.sousServiceCode);
     if (configuration().params.captureGps && !fiche.lat) {
       var position = await obtenirPosition();
       if (position) {

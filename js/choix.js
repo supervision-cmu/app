@@ -45,7 +45,7 @@ function afficherEcranChoix() {
   // Par défaut : la grande fonction de l'agent (colonne Fonction de l'onglet Agents) ; vide = toutes
   if (choixFonction === null) choixFonction = agent.fonction || '';
   var optionsFonctions = '<option value="">Tous les services</option>';
-  config.services.forEach(function (s) {
+  servicesDeLEtablissement(choixEtablissement).forEach(function (s) {
     optionsFonctions += '<option value="' + echapper(s.code) + '"' + (s.code === choixFonction ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
   });
 
@@ -298,7 +298,7 @@ function ouvrirService(codeService) {
     creeLe: new Date().toISOString(),
     reponses: {}
   };
-  retenirFonctionParDefaut(service.fonction, service.sousCode);
+  //retenirFonctionParDefaut(service.fonction, service.sousCode);
   ouvrirFormulaire(null, nouvelleFiche);
 }
 
