@@ -13,21 +13,24 @@ var filtreAuteur = 'moi';        // agent : 'moi' (mes fiches) ou 'perimetre' (t
 var filtreRecherche = '';
 var filtreEtat = 'toutes';
 var filtreService = '';
-var filtreEtab = '';             // '' = tous les établissements
+var filtreEtab = [];             // liste de codes d'établissements ; [] = tous
 var filtresParDefautPour = '';   // code de l'agent pour qui les filtres par défaut ont été posés
 
 /**
  * Filtres par défaut de la liste ET du tableau de bord, une fois par connexion :
- * le sous-service de l'agent s'il est renseigné, sinon sa fonction, sinon son (premier) établissement.
+ * le sous-service de l'agent s'il est renseigné, sinon son service, sinon SES établissements
+ * (liste : 0, 1 ou plusieurs selon le profil ; 0 = administrateur = tous).
  */
 function appliquerFiltresParDefaut() {
   var agent = agentConnecte();
   if (!agent || filtresParDefautPour === agent.code) return;
   filtresParDefautPour = agent.code;
   var service = agent.fonction ? agent.fonction + (agent.sousService ? '|' + agent.sousService : '') : '';
-  var etab = service ? '' : ((agent.etablissements || [])[0] || '');
+  var config = configuration();
+  var etabs = service ? [] : (agent.etablissements || []).filter(function (c) { return trouver(config.etablissements, 'code', c); });
   filtreService = tdbFiltres.service = service;
-  filtreEtab = tdbFiltres.etab = etab;
+  filtreEtab = etabs;
+  tdbFiltres.etab = etabs.slice();   // copie : changer un filtre ne change pas l'autre
 }
 
 /** Fiches visibles par l'utilisateur connecté (sans les fiches supprimées). */
@@ -77,7 +80,7 @@ function afficherListe() {
   var fiches = source.filter(function (f) {
     if (filtreEtat !== 'toutes' && f.etatEnvoi !== filtreEtat) return false;
     if (!serviceCorrespond(f, filtreService)) return false;   // fonction ou sous-service
-    if (filtreEtab && f.etabCode !== filtreEtab) return false;
+    if (!etabCorrespond(f.etabCode, filtreEtab)) return false;
     if (recherche) {
       var texte = (f.etabNom + ' ' + libelleService(f) + ' ' + f.agentNom).toLowerCase();
       if (texte.indexOf(recherche) < 0) return false;
@@ -109,10 +112,7 @@ function afficherListe() {
     '  <select onchange="filtreService = this.value; afficherListe()">' + optionsServices + '</select>' +
     // Filtre établissement : seulement s'il y en a plusieurs
     (config.etablissements.length > 1
-      ? '  <select onchange="filtreEtab = this.value; afficherListe()"><option value="">Tous les établissements</option>' +
-        config.etablissements.map(function (e) {
-          return '<option value="' + echapper(e.code) + '"' + (e.code === filtreEtab ? ' selected' : '') + '>' + echapper(e.nom) + '</option>';
-        }).join('') + '</select>'
+      ? '  <select onchange="filtreEtab = listeDEtabs(this.value); afficherListe()">' + htmlOptionsEtab(config, filtreEtab) + '</select>'
       : '') +
     '  <select onchange="filtreEtat = this.value; afficherListe()">' +
          optionEtat('toutes', 'Toutes') + optionEtat('a_envoyer', 'À envoyer') +

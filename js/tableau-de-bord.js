@@ -28,7 +28,7 @@
 */
 
 // Filtres choisis (gardés quand on change d'écran). '' = tous.
-var tdbFiltres = { jours: '30', service: '', etab: '', agent: '' };
+var tdbFiltres = { jours: '30', service: '', etab: [], agent: '' };   // etab : liste de codes, [] = tous
 var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
@@ -259,10 +259,7 @@ function htmlFiltresTableau() {
   choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.service); });
   html += '</select>';
 
-  html += '<select onchange="changerFiltreTableau(\'etab\', this.value)">' + optionTdb('', 'Tous les établissements', tdbFiltres.etab);
-  config.etablissements.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom); })
-    .forEach(function (e) { html += optionTdb(e.code, e.nom, tdbFiltres.etab); });
-  html += '</select>';
+  html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab) + '</select>';
 
   if (estSuperviseur()) {
     // Agents : ceux du dernier résultat (liste complète du serveur), sinon ceux des fiches du téléphone
@@ -628,7 +625,7 @@ function htmlEquipements(eq) {
 function htmlParEtablissement(lignes, indicateurs) {
   var ratios = indicateurs.filter(function (i) { return i.type === 'RATIO'; });
   var html = '<div class="carte"><h3>Par établissement</h3><div class="defilement"><table>' +
-    '<tr><th>Établissement</th><th class="nombre">Anomalies ouvertes et incidents récurrents</th><th class="nombre">Fiches</th><th>Dernière visite</th><th class="nombre">Conformité</th>';
+    '<tr><th>Établissement</th><th class="nombre col-etroite">Anomalies ouvertes et incidents récurrents</th><th class="nombre">Fiches</th><th>Dernière visite</th><th class="nombre">Conformité</th>';
   ratios.forEach(function (i) { html += '<th class="nombre col-etroite">' + echapper(i.libelle) + '</th>'; });
   html += '</tr>';
   lignes.forEach(function (e) {
@@ -670,10 +667,11 @@ function exporterCsv() {
   var fiches = fichesVisibles().filter(function (f) {
     return f.statut === 'VALIDEE' && f.dateVisite >= debut &&
       serviceCorrespond(f, tdbFiltres.service) &&
-      (!tdbFiltres.etab || f.etabCode === tdbFiltres.etab) &&
+      etabCorrespond(f.etabCode, tdbFiltres.etab) &&
       (!tdbFiltres.agent || f.agentCode === tdbFiltres.agent);
   });
-  var questions = config.questions.filter(function (q) { return !tdbFiltres.service || q.service === tdbFiltres.service; });
+  // Questions du service filtré ('URGENCES|URG_PED' -> celles d'URGENCES : un sous-service a la grille de son service)
+  var questions = config.questions.filter(function (q) { return !tdbFiltres.service || q.service === tdbFiltres.service.split('|')[0]; });
 
   // Ligne de titres, puis une ligne par fiche, une colonne par question
   var lignes = [];

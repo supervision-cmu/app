@@ -12,9 +12,9 @@
   ENTRÉE : calculerTableauDeBord({
     fiches:  [ fiche, ... ]            (format habituel : id, dateVisite, etabCode, reponses...)
     config:  { questions, services, etablissements, indicateurs, alertes }
-    filtres: { jours: 30, service: '', etab: '', agent: '' }   ('' = tous)
+    filtres: { jours: 30, service: '', etab: [], agent: '' }   ('' ou [] = tous ; etab = liste de codes)
     aujourdhui: '2026-12-03',
-    agents:  [ { code, nom, role }, ... ]     liste des agents (pour l'activité)
+    agents:  [ { code, nom, role, etablissements, fonction, sousService }, ... ]   agents (activité, alertes)
     contacts: { 'A001': '2026-12-03T08:00:00.000Z', ... } ou null
               (dernière synchronisation de chaque agent ; connue du serveur seulement)
   })
@@ -77,6 +77,80 @@ function serviceCorrespond(f, filtre) {
   return filtre.indexOf('|') < 0 ? f.serviceCode === filtre : cleDuPoste(f) === filtre;
 }
 
+/**
+ * Filtre « établissement » : une LISTE de codes, comme agent.etablissements.
+ * [] = tous ; ['E001'] = un établissement ; ['E001', 'E002'] = les établissements de l'agent.
+ */
+function etabCorrespond(codeEtab, liste) {
+  return !liste || liste.length === 0 || liste.indexOf(codeEtab) >= 0;
+}
+
+/**
+ * Choix du filtre « établissement » (liste des fiches et tableau de bord).
+ * La valeur d'une option est la liste écrite « E001;E002 » ('' = tous) : relue par listeDEtabs.
+ */
+function htmlOptionsEtab(config, liste) {
+  var choisie = (liste || []).join(';');
+  var option = function (valeur, nom) {
+    return '<option value="' + echapper(valeur) + '"' + (valeur === choisie ? ' selected' : '') + '>' + echapper(nom) + '</option>';
+  };
+  var html = option('', 'Tous les établissements');
+  if (liste && liste.length > 1) html += option(choisie, 'Mes établissements (' + liste.length + ')');
+  config.etablissements.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); })
+    .forEach(function (e) { html += option(e.code, e.nom); });
+  return html;
+}
+
+/** Valeur d'une option du filtre établissement -> liste de codes ('' -> []). */
+function listeDEtabs(valeur) {
+  return valeur ? valeur.split(';') : [];
+}
+
+/**
+ * L'agent fait-il partie des filtres ? (activité des agents, alerte « non synchronisé »)
+ * - Établissement : au moins un de ses établissements dans la liste filtrée.
+ * - Service : son service par défaut ; avec un sous-service filtré, son sous-service aussi.
+ * - Agent : lui-même.
+ * Un ancien serveur n'envoie pas ces informations (undefined) : l'agent est alors gardé.
+ */
+function agentCorrespond(a, filtres) {
+  if (filtres.agent && a.code !== filtres.agent) return false;
+  if (filtres.etab && filtres.etab.length && a.etablissements &&
+      !a.etablissements.some(function (c) { return filtres.etab.indexOf(c) >= 0; })) return false;
+  if (filtres.service && a.fonction !== undefined) {
+    var cle = filtres.service.indexOf('|') < 0 ? a.fonction : a.fonction + '|' + (a.sousService || '');
+    if (cle !== filtres.service) return false;
+  }
+  return true;
+}
+
+/**
+ * Avec un filtre service : seulement les établissements qui proposent ce service
+ * (colonne Services de l'onglet Etablissements, vide = tous) et, pour un sous-service, qui l'ont.
+ */
+function etablissementsDuService(config, etablissements, filtre) {
+  if (!filtre) return etablissements;
+  var morceaux = filtre.split('|');
+  return etablissements.filter(function (e) {
+    if (e.services && e.services.length && e.services.indexOf(morceaux[0]) < 0) return false;
+    if (morceaux[1]) {
+      return (config.sousServices || []).some(function (s) { return s.etab === e.code && s.fonction === morceaux[0] && s.code === morceaux[1]; });
+    }
+    return true;
+  });
+}
+
+/** Nom affiché du filtre service : « Urgences », « Urgences · Urgence de pédiatrie » ; '' sans filtre. */
+function nomDuFiltreService(config, filtre) {
+  if (!filtre) return '';
+  var morceaux = filtre.split('|');
+  var s = (config.services || []).filter(function (x) { return x.code === morceaux[0]; })[0];
+  var nom = s ? s.nom : morceaux[0];
+  if (!morceaux[1]) return nom;
+  var sous = (config.sousServices || []).filter(function (x) { return x.fonction === morceaux[0] && x.code === morceaux[1]; })[0];
+  return nom + ' · ' + (sous ? sous.nom : morceaux[1]);
+}
+
 /** Choix du filtre « service » : chaque grande fonction, puis ses sous-services (« — Urgence de pédiatrie »). */
 function choixDuFiltreService(config) {
   var choix = [];
@@ -104,16 +178,19 @@ function calculerTableauDeBord(donnees) {
   config.questions.forEach(function (q) { questionsParId[q.id] = q; });
 
   // Établissements concernés par le filtre
-  var etablissements = config.etablissements.filter(function (e) {
-    return !filtres.etab || e.code === filtres.etab;
+  // (avec un filtre service : seulement ceux qui proposent ce service ; voir etablissementsDuService)
+  var etablissements = etablissementsDuService(config, config.etablissements.filter(function (e) {
+    return etabCorrespond(e.code, filtres.etab);
+  }), filtres.service);
+
+  // Fiches validées du bon lieu / service (ou sous-service), toutes dates : sert à l'ÉTAT ACTUEL
+  // (anomalies, équipements, alerte « non visité » : avec un filtre service, c'est CE service qui doit être visité)
+  var fichesLieu = donnees.fiches.filter(function (f) {
+    return f.statut === 'VALIDEE' && etabCorrespond(f.etabCode, filtres.etab) && serviceCorrespond(f, filtres.service);
   });
 
-  // Fiches validées du bon lieu / service (ou sous-service), toutes dates : sert à l'ÉTAT ACTUEL (alertes, équipements)
-  var fichesLieu = donnees.fiches.filter(function (f) {
-    return f.statut === 'VALIDEE' &&
-      (!filtres.etab || f.etabCode === filtres.etab) &&
-      serviceCorrespond(f, filtres.service);
-  });
+  // Agents concernés par les filtres (activité, alerte « non synchronisé ») : voir agentCorrespond
+  var agentsFiltres = (donnees.agents || []).filter(function (a) { return agentCorrespond(a, filtres); });
 
   // ... et en plus dans la période et pour l'agent choisi : sert aux STATISTIQUES
   var fichesPeriode = fichesLieu.filter(function (f) {
@@ -140,16 +217,17 @@ function calculerTableauDeBord(donnees) {
   // Incidents récurrents : des états, affichés en rouge avec les anomalies ouvertes
   resultat.anomalies.recurrents = tdbIncidentsRecurrents(fichesLieu, config.questions, reglesParQuestion, aujourdhui, config.params);
   var estRecurrent = {};
-  resultat.anomalies.recurrents.forEach(function (r) { estRecurrent[r.etabCode + '|' + r.questionId] = true; });
+  // Clé par sous-service (poste) : une récurrence en médecine ne marque pas l'incident de pédiatrie
+  resultat.anomalies.recurrents.forEach(function (r) { estRecurrent[r.etabCode + '|' + r.poste + '|' + r.questionId] = true; });
   resultat.anomalies.resume.incidents = 0;
   resultat.anomalies.resume.recurrents = resultat.anomalies.recurrents.length;
   resultat.anomalies.incidents.forEach(function (g) {
     resultat.anomalies.resume.incidents += g.nbIncidents;
-    g.recurrent = !!estRecurrent[g.etabCode + '|' + g.questionId];
+    g.recurrent = !!estRecurrent[g.etabCode + '|' + g.poste + '|' + g.questionId];
   });
   resultat.chiffresCles = tdbChiffresCles(fichesPeriode, etablissements, questionsParId);
   resultat.alertes = tdbAlertes(config.alertes || [], etablissements, fichesLieu,
-                                aujourdhui, donnees.agents || [], donnees.contacts, filtres);
+                                aujourdhui, agentsFiltres, donnees.contacts, filtres, nomDuFiltreService(config, filtres.service));
   resultat.indicateurs = tdbIndicateurs(indicateurs, fichesPeriode, questionsParId);
   resultat.parEtablissement = tdbParEtablissement(indicateurs, fichesPeriode, etablissements, questionsParId);
   resultat.parEtablissement.forEach(function (e) {
@@ -158,7 +236,7 @@ function calculerTableauDeBord(donnees) {
       .filter(function (a) { return a.etabCode === e.code; }).length;
   });
   resultat.equipements = tdbEquipements(indicateurs, etablissements, derniere, questionsParId);
-  resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, donnees.agents || [], donnees.contacts, aujourdhui);
+  resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, agentsFiltres, donnees.contacts, aujourdhui);
   return resultat;
 }
 
@@ -425,14 +503,14 @@ function tdbChiffresCles(fiches, etablissements, questionsParId) {
  *  SYNCHRO -> jours depuis la dernière synchronisation d'un agent
  *  (les règles portant sur une question sont des ANOMALIES : voir rubrique 0)
  * --------------------------------------------------------------------- */
-function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, contacts, filtres) {
+function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, contacts, filtres, nomService) {
   var alertes = [];
 
   regles.forEach(function (regle) {
     var cible = String(regle.question || '').toUpperCase();
 
     if (cible === 'VISITE') {
-      // Date de la dernière visite de chaque établissement (tous services)
+      // Date de la dernière visite de chaque établissement (du service filtré, sinon tous services)
       var derniereVisite = {};
       fichesLieu.forEach(function (f) {
         if (!derniereVisite[f.etabCode] || f.dateVisite > derniereVisite[f.etabCode]) derniereVisite[f.etabCode] = f.dateVisite;
@@ -441,7 +519,7 @@ function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, cont
         var date = derniereVisite[e.code];
         var ecart = date ? tdbJoursEntre(date, aujourdhui) : 99999;
         if (tdbConditionVraie(regle.condition, String(ecart), ecart)) {
-          alertes.push(tdbNouvelleAlerte(regle, e.nom, '', date || '', '',
+          alertes.push(tdbNouvelleAlerte(regle, e.nom, nomService || '', date || '', '',   // « ANGRE · Urgences » à l'écran
             date ? 'dernière visite il y a ' + ecart + ' jours' : 'jamais visité'));
         }
       });
