@@ -141,7 +141,7 @@ function afficherListe() {
   });
   if (fiches.length > 200) html += '<p class="petit">Seules les 200 premières fiches sont affichées : affinez la recherche.</p>';
 
-  document.getElementById('ecran-liste').innerHTML = html;
+  remplacerContenu(document.getElementById('ecran-liste'), html);   // rien ne bouge si rien n'a changé
   afficherEcran('ecran-liste');
 }
 

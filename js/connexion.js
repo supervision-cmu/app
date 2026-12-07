@@ -184,7 +184,8 @@ function seDeconnecter() {
   // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut
   choixEtablissement = ''; choixFonction = null; choixDate = '';
   filtreService = ''; filtreEtab = []; filtresParDefautPour = '';
-  tdbFiltres.service = ''; tdbFiltres.etab = []; tdbFiltres.agent = '';
+  tdbFiltres.service = ''; tdbFiltres.etab = [];
+  oublierEtatEcran();   // le prochain agent ne retrouve pas l'écran du précédent (app.js)
   effacerLocal('dernierTableau');              // ancienne copie du tableau de bord (versions 1.3)
   effacerGrand('donneesTableau').catch(function () {});   // données du tableau de bord (IndexedDB)
   tdbDonnees = undefined;                       // et leur copie en mémoire

@@ -12,7 +12,7 @@
   ENTRÉE : calculerTableauDeBord({
     fiches:  [ fiche, ... ]            (format habituel : id, dateVisite, etabCode, reponses...)
     config:  { questions, services, etablissements, indicateurs, alertes }
-    filtres: { jours: 30, service: '', etab: [], agent: '' }   ('' ou [] = tous ; etab = liste de codes)
+    filtres: { jours: 30, service: '', etab: [] }   ('' ou [] = tous ; etab = liste de codes)
     aujourdhui: '2026-12-03',
     agents:  [ { code, nom, role, etablissements, fonction, sousService }, ... ]   agents (activité, alertes)
     contacts: { 'A001': '2026-12-03T08:00:00.000Z', ... } ou null
@@ -110,11 +110,9 @@ function listeDEtabs(valeur) {
  * L'agent fait-il partie des filtres ? (activité des agents, alerte « non synchronisé »)
  * - Établissement : au moins un de ses établissements dans la liste filtrée.
  * - Service : son service par défaut ; avec un sous-service filtré, son sous-service aussi.
- * - Agent : lui-même.
  * Un ancien serveur n'envoie pas ces informations (undefined) : l'agent est alors gardé.
  */
 function agentCorrespond(a, filtres) {
-  if (filtres.agent && a.code !== filtres.agent) return false;
   if (filtres.etab && filtres.etab.length && a.etablissements &&
       !a.etablissements.some(function (c) { return filtres.etab.indexOf(c) >= 0; })) return false;
   if (filtres.service && a.fonction !== undefined) {
@@ -192,10 +190,9 @@ function calculerTableauDeBord(donnees) {
   // Agents concernés par les filtres (activité, alerte « non synchronisé ») : voir agentCorrespond
   var agentsFiltres = (donnees.agents || []).filter(function (a) { return agentCorrespond(a, filtres); });
 
-  // ... et en plus dans la période et pour l'agent choisi : sert aux STATISTIQUES
+  // ... et en plus dans la période : sert aux STATISTIQUES
   var fichesPeriode = fichesLieu.filter(function (f) {
-    return f.dateVisite >= debut && f.dateVisite <= aujourdhui &&
-      (!filtres.agent || f.agentCode === filtres.agent);
+    return f.dateVisite >= debut && f.dateVisite <= aujourdhui;
   });
 
   // Dernière fiche de chaque établissement pour chaque service : derniere['E001|ACCUEIL'] = fiche
@@ -530,7 +527,6 @@ function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, cont
       if (!contacts) return; // information connue du serveur seulement
       agents.forEach(function (a) {
         if (a.role && a.role !== 'AGENT') return;
-        if (filtres.agent && a.code !== filtres.agent) return;
         var contact = contacts[a.code];
         var ecart = contact ? tdbJoursEntre(contact.substring(0, 10), aujourdhui) : 99999;
         if (tdbConditionVraie(regle.condition, String(ecart), ecart)) {

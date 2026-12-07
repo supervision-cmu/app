@@ -28,7 +28,7 @@
 */
 
 // Filtres choisis (gardés quand on change d'écran). '' = tous.
-var tdbFiltres = { jours: '30', service: '', etab: [], agent: '' };   // etab : liste de codes, [] = tous
+var tdbFiltres = { jours: '30', service: '', etab: [] };   // etab : liste de codes, [] = tous
 var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
@@ -214,7 +214,7 @@ function calculerEtAfficher() {
   var tableau = calculerTableauDeBord({
     fiches: fiches,
     config: configuration(),
-    filtres: { jours: Number(tdbFiltres.jours), service: tdbFiltres.service, etab: tdbFiltres.etab, agent: tdbFiltres.agent },
+    filtres: { jours: Number(tdbFiltres.jours), service: tdbFiltres.service, etab: tdbFiltres.etab },
     aujourdhui: aujourdhui(),
     agents: agents,
     contacts: tdbDonnees ? tdbDonnees.contacts : null   // connu du serveur seulement : alerte SYNCHRO
@@ -260,16 +260,6 @@ function htmlFiltresTableau() {
   html += '</select>';
 
   html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab) + '</select>';
-
-  if (estSuperviseur()) {
-    // Agents : ceux du dernier résultat (liste complète du serveur), sinon ceux des fiches du téléphone
-    var agents = {};
-    if (tdbDernierResultat) tdbDernierResultat.agents.forEach(function (a) { agents[a.code] = a.nom; });
-    fichesVisibles().forEach(function (f) { agents[f.agentCode] = f.agentNom; });
-    html += '<select onchange="changerFiltreTableau(\'agent\', this.value)">' + optionTdb('', 'Tous les agents', tdbFiltres.agent);
-    Object.keys(agents).sort().forEach(function (code) { html += optionTdb(code, agents[code], tdbFiltres.agent); });
-    html += '</select>';
-  }
   return html + '</div>';
 }
 
@@ -290,13 +280,15 @@ function changerFiltreTableau(nom, valeur) {
 function dessinerTableau(t, texteSource) {
   tdbDernierResultat = t;
   tdbTexteSource = texteSource;
-  var html =
-    '<p class="petit source-tableau">' + echapper(texteSource) +
+  // La ligne « source » (heure de réception...) change à chaque actualisation : elle a sa propre zone,
+  // pour que le reste ne soit redessiné que si les chiffres ont vraiment changé (voir remplacerContenu)
+  var source =
+    echapper(texteSource) +
     ' Période : ' + dateLisible(t.periode.debut) + ' au ' + dateLisible(t.periode.fin) + '. ' +
     '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' /* +
     ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>' */;
 
-  html += htmlSuiviAnomalies(t.anomalies);
+  var html = htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
   html += htmlChiffresCles(t.chiffresCles);
   if (estSuperviseur()) {
@@ -311,7 +303,12 @@ function dessinerTableau(t, texteSource) {
   }
   
 
-  document.getElementById('tdb-contenu').innerHTML = html;
+  var zone = document.getElementById('tdb-contenu');
+  if (!document.getElementById('tdb-corps')) {
+    zone.innerHTML = '<p class="petit source-tableau" id="tdb-source"></p><div id="tdb-corps"></div>';
+  }
+  document.getElementById('tdb-source').innerHTML = source;
+  remplacerContenu(document.getElementById('tdb-corps'), html);
 }
 
 /* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
@@ -662,13 +659,12 @@ function htmlActiviteAgents(agents) {
 
 function exporterCsv() {
   var config = configuration();
-  // Mêmes filtres que l'écran : période, service, établissement, agent
+  // Mêmes filtres que l'écran : période, service, établissement
   var debut = tdbDateMoinsJours(aujourdhui(), Number(tdbFiltres.jours) - 1);
   var fiches = fichesVisibles().filter(function (f) {
     return f.statut === 'VALIDEE' && f.dateVisite >= debut &&
       serviceCorrespond(f, tdbFiltres.service) &&
-      etabCorrespond(f.etabCode, tdbFiltres.etab) &&
-      (!tdbFiltres.agent || f.agentCode === tdbFiltres.agent);
+      etabCorrespond(f.etabCode, tdbFiltres.etab);
   });
   // Questions du service filtré ('URGENCES|URG_PED' -> celles d'URGENCES : un sous-service a la grille de son service)
   var questions = config.questions.filter(function (q) { return !tdbFiltres.service || q.service === tdbFiltres.service.split('|')[0]; });

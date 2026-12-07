@@ -13,6 +13,7 @@
 
 /** Affiche un écran (une <section>) et cache tous les autres. */
 function afficherEcran(idEcran) {
+  var changement = ecranVisible() !== idEcran;   // redessiner le même écran (synchronisation) ne remonte pas en haut
   document.querySelectorAll('.ecran').forEach(function (ecran) {
     ecran.hidden = (ecran.id !== idEcran);
   });
@@ -30,8 +31,146 @@ function afficherEcran(idEcran) {
   // Le tableau de bord et la console d'administration utilisent toute la largeur sur un ordinateur
   document.body.classList.toggle('vue-large', idEcran === 'ecran-tableau' || idEcran === 'ecran-admin');
 
-  window.scrollTo(0, 0);
+  if (changement) window.scrollTo(0, 0);
 }
+
+/**
+ * Remplace le contenu d'une zone par du HTML, sans rien faire s'il n'a pas changé.
+ * Sinon on garde ce que l'utilisateur avait sous les yeux : volets <details> ouverts ou fermés
+ * (reconnus par le début de leur titre : « Hôpital A — 3 anomalies… » -> « Hôpital A »), champ en cours de saisie
+ * et position dans la page.
+ */
+function remplacerContenu(zone, html) {
+  if (zone.htmlAffiche === html) return;   // identique : on ne touche à rien
+  var cleVolet = function (d) {
+    var titre = d.querySelector('summary');
+    if (!titre) return '';
+    var texte = titre.textContent;
+    var fin = texte.search(/ — |\(\d/);   // les compteurs qui suivent changent avec les données
+    return (fin > 0 ? texte.slice(0, fin) : texte).replace(/[0-9]+/g, '#').trim();
+  };
+  var volets = {};
+  zone.querySelectorAll('details').forEach(function (d) { volets[cleVolet(d)] = d.open; });
+  var actif = document.activeElement;
+  var champ = actif && actif.id && zone.contains(actif) ? { id: actif.id, debut: actif.selectionStart, fin: actif.selectionEnd } : null;
+  var position = window.scrollY;
+
+  zone.innerHTML = html;
+  zone.htmlAffiche = html;
+
+  zone.querySelectorAll('details').forEach(function (d) {
+    var cle = cleVolet(d);
+    if (Object.prototype.hasOwnProperty.call(volets, cle)) d.open = volets[cle];
+  });
+  if (champ && document.getElementById(champ.id)) {
+    var nouveau = document.getElementById(champ.id);
+    nouveau.focus();
+    try { nouveau.setSelectionRange(champ.debut, champ.fin); } catch (e) { /* champ sans curseur (liste...) */ }
+  }
+  window.scrollTo(0, position);
+}
+
+/* ---------------------------------------------------------------------
+ *  APRÈS UN RECHARGEMENT DE LA PAGE (geste « tirer pour actualiser » du navigateur, F5...)
+ *  on retrouve l'écran, les filtres et la position où l'on était, au lieu de « Ma visite ».
+ *  Gardé dans sessionStorage : propre à l'onglet, effacé quand on ferme l'application.
+ * --------------------------------------------------------------------- */
+var ECRANS_RETROUVABLES = ['ecran-choix', 'ecran-liste', 'ecran-tableau', 'ecran-admin'];
+
+function sauverEtatEcran() {
+  var agent = agentConnecte();
+  if (!agent || ECRANS_RETROUVABLES.indexOf(ecranVisible()) < 0) return;
+  try {
+    sessionStorage.setItem('etatEcran', JSON.stringify({
+      agent: agent.code, ecran: ecranVisible(), position: window.scrollY,
+      choixEtablissement: choixEtablissement, choixFonction: choixFonction, choixDate: choixDate,
+      filtreService: filtreService, filtreEtab: filtreEtab, filtreEtat: filtreEtat, filtreRecherche: filtreRecherche,
+      tdbFiltres: tdbFiltres, tdbVueAnomalies: tdbVueAnomalies, adminOnglet: adminOnglet,
+      filtresParDefautPour: filtresParDefautPour
+    }));
+  } catch (e) { /* stockage indisponible : on repartira de l'écran d'accueil */ }
+}
+
+function oublierEtatEcran() {
+  try { sessionStorage.removeItem('etatEcran'); } catch (e) { /* rien */ }
+}
+
+/** Remet l'écran d'avant le rechargement. Renvoie false s'il n'y a rien à retrouver. */
+function retrouverEtatEcran() {
+  var etat = null;
+  try { etat = JSON.parse(sessionStorage.getItem('etatEcran') || 'null'); } catch (e) { etat = null; }
+  var agent = agentConnecte();
+  if (!etat || etat.agent !== agent.code) return false;
+  if (etat.ecran === 'ecran-choix' && !peutCreerFiche()) return false;
+  if (etat.ecran === 'ecran-admin' && agent.role !== 'ADMIN') return false;
+  choixEtablissement = etat.choixEtablissement || ''; choixFonction = etat.choixFonction === undefined ? null : etat.choixFonction;
+  choixDate = etat.choixDate || '';
+  filtreService = etat.filtreService || ''; filtreEtab = etat.filtreEtab || []; filtreEtat = etat.filtreEtat || filtreEtat;
+  filtreRecherche = etat.filtreRecherche || '';
+  if (etat.tdbFiltres) tdbFiltres = { jours: etat.tdbFiltres.jours || '30', service: etat.tdbFiltres.service || '', etab: etat.tdbFiltres.etab || [] };
+  tdbVueAnomalies = etat.tdbVueAnomalies || tdbVueAnomalies;
+  adminOnglet = etat.adminOnglet || 'AGENTS';
+  filtresParDefautPour = etat.filtresParDefautPour || '';   // filtres choisis à la main : gardés
+  if (etat.ecran === 'ecran-choix') afficherEcranChoix();
+  if (etat.ecran === 'ecran-liste') afficherListe();
+  if (etat.ecran === 'ecran-tableau') afficherTableauDeBord();
+  if (etat.ecran === 'ecran-admin') ouvrirAdministration();
+  // Le contenu arrive parfois un peu plus tard (tableau de bord, console) : on réessaie la position
+  [100, 600, 1500].forEach(function (delai) {
+    setTimeout(function () { if (window.scrollY < etat.position) window.scrollTo(0, etat.position); }, delai);
+  });
+  return true;
+}
+
+window.addEventListener('pagehide', sauverEtatEcran);
+document.addEventListener('visibilitychange', function () { if (document.hidden) sauverEtatEcran(); });
+
+/* ---------------------------------------------------------------------
+ *  TIRER POUR ACTUALISER : en haut de l'écran, tirer vers le bas lance une SYNCHRONISATION
+ *  (envoi des fiches + nouvelles données), sans recharger la page. Le geste du navigateur, qui
+ *  rechargeait toute l'application, est désactivé dans style.css (overscroll-behavior-y).
+ * --------------------------------------------------------------------- */
+var tirerDepart = null;    // position du doigt au début du geste (null = pas de geste en cours)
+var SEUIL_TIRER = 80;      // pixels à tirer pour déclencher
+
+function indicateurTirer() {
+  var bandeau = document.getElementById('tirer-actualiser');
+  if (!bandeau) {
+    bandeau = document.createElement('div');
+    bandeau.id = 'tirer-actualiser';
+    bandeau.setAttribute('aria-live', 'polite');
+    document.body.appendChild(bandeau);
+  }
+  return bandeau;
+}
+
+document.addEventListener('touchstart', function (e) {
+  // Seulement en haut de la page, avec un doigt, application ouverte, hors formulaire de saisie
+  tirerDepart = (window.scrollY <= 0 && e.touches.length === 1 && agentConnecte() &&
+                 ecranVisible() !== 'ecran-formulaire' && ecranVisible() !== 'ecran-connexion') ? e.touches[0].clientY : null;
+}, { passive: true });
+
+document.addEventListener('touchmove', function (e) {
+  if (tirerDepart === null) return;
+  var distance = e.touches[0].clientY - tirerDepart;
+  var bandeau = indicateurTirer();
+  bandeau.hidden = distance < 20;
+  bandeau.textContent = distance >= SEUIL_TIRER ? '↻ Relâchez pour actualiser' : '↓ Tirez pour actualiser';
+}, { passive: true });
+
+document.addEventListener('touchend', function (e) {
+  if (tirerDepart === null) return;
+  var distance = e.changedTouches[0].clientY - tirerDepart;
+  tirerDepart = null;
+  var bandeau = indicateurTirer();
+  if (distance >= SEUIL_TIRER) {
+    bandeau.textContent = '↻ Actualisation…';
+    setTimeout(function () { bandeau.hidden = true; }, 1200);
+    synchroniser(true);   // envoie, reçoit, puis redessine l'écran (sans tout recharger)
+  } else {
+    bandeau.hidden = true;
+  }
+}, { passive: true });
 
 /** Nom de l'écran visible actuellement (ex. 'ecran-liste'). */
 function ecranVisible() {
@@ -73,6 +212,8 @@ function demarrerApplication() {
     ficheModifiee = true;
     dessinerFormulaire();
     afficherMessage('Votre saisie en cours a été retrouvée.');
+  } else if (retrouverEtatEcran()) {
+    // rechargement de la page : on reste où l'on était
   } else if (peutCreerFiche()) {
     afficherEcranChoix();
   } else {

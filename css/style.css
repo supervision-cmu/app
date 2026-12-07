@@ -217,6 +217,12 @@ th { font-size: 0.8rem; color: var(--couleur-texte-doux); }
 td.nombre, th.nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .defilement { overflow-x: auto; }
 
+/* Tirer pour actualiser : le geste du navigateur (qui rechargeait toute l'application) est désactivé ;
+   l'application lance à la place une synchronisation (app.js) */
+html, body { overscroll-behavior-y: contain; }
+#tirer-actualiser { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50;
+  background: var(--couleur-principale); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+
 /* ---------- Message temporaire ---------- */
 #message-temporaire {
   position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);

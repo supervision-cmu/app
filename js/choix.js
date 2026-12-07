@@ -96,9 +96,10 @@ function afficherServices() {
   var zone = document.getElementById('zone-services');
   var etab = trouver(configuration().etablissements, 'code', choixEtablissement);
   if (!etab) {
-    carte.innerHTML = '<span class="surtitre">Visite</span><strong>Aucun établissement choisi</strong>' +
-      '<button class="bouton bouton-clair" onclick="basculerChangerVisite()">Choisir</button>';
-    zone.innerHTML = '';
+    // remplacerContenu partout dans ces deux zones : il garde en mémoire ce qui est affiché
+    remplacerContenu(carte, '<span class="surtitre">Visite</span><strong>Aucun établissement choisi</strong>' +
+      '<button class="bouton bouton-clair" onclick="basculerChangerVisite()">Choisir</button>');
+    remplacerContenu(zone, '');
     document.getElementById('zone-changer').hidden = false;
     return;
   }
@@ -107,7 +108,7 @@ function afficherServices() {
   var faits = etats.filter(function (e) { return e.statut === 'faite'; }).length;
   var pourcentage = services.length ? Math.round(faits * 100 / services.length) : 0;
 
-  carte.innerHTML =
+  remplacerContenu(carte,
     '<div class="ligne-visite">' +
     '  <div><span class="surtitre">' + (choixDate === aujourdhui() ? 'Visite en cours' : 'Visite du ' + dateLisible(choixDate)) + '</span>' +
     '  <strong>' + echapper(etab.nom) + '</strong></div>' +
@@ -115,10 +116,10 @@ function afficherServices() {
     '</div>' +
     '<div class="ligne-visite petit"><span>' + faits + ' service' + (faits > 1 ? 's' : '') + ' sur ' + services.length + ' fait' + (faits > 1 ? 's' : '') + '</span>' +
     '<strong>' + pourcentage + ' %</strong></div>' +
-    '<div class="progression"><div style="width:' + pourcentage + '%"></div></div>';
+    '<div class="progression"><div style="width:' + pourcentage + '%"></div></div>');
 
   if (services.length === 0) {
-    zone.innerHTML = '<p class="petit">Aucun service paramétré pour cet établissement.</p>';
+    remplacerContenu(zone, '<p class="petit">Aucun service paramétré pour cet établissement.</p>');
     return;
   }
 
@@ -167,7 +168,7 @@ function afficherServices() {
     html += '<button class="bouton bouton-ligne" onclick="partagerResumeDeLaVisite()">' + ICONE_PARTAGE +
       ' Partager le résumé de tous les services</button>';
   }
-  zone.innerHTML = html;
+  remplacerContenu(zone, html);   // après une synchronisation : rien ne bouge si rien n'a changé
 }
 
 /**
