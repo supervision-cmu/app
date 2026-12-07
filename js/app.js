@@ -227,6 +227,24 @@ function basculerMenu() {
   menu.hidden = !menu.hidden;
 }
 
+/**
+ * Menu ☰ et liste des sections d'une fiche : toucher ailleurs (ou la touche Échap) les referme,
+ * sans avoir à retoucher le bouton qui les a ouverts.
+ */
+function fermerLesMenusOuverts(cible) {
+  var menus = [['menu', '[onclick="basculerMenu()"]'], ['liste-sections', '#bouton-sections']];
+  menus.forEach(function (m) {
+    var menu = document.getElementById(m[0]);
+    if (!menu || menu.hidden) return;
+    if (cible && (menu.contains(cible) || cible.closest(m[1]))) return;   // clic dans le menu ou sur son bouton
+    menu.hidden = true;
+    var bouton = document.querySelector(m[1]);
+    if (bouton && bouton.hasAttribute('aria-expanded')) bouton.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', function (e) { fermerLesMenusOuverts(e.target); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermerLesMenusOuverts(null); });
+
 /* ---------- Installation sur l'écran d'accueil (Android / Chrome) ---------- */
 
 var demandeInstallation = null;

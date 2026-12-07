@@ -110,13 +110,25 @@ function dessinerFormulaire(numeroSection) {
     '    <span class="petit sauvegarde">✔ Sauvegardé</span>' +
     '  </div>' +
     '  <div class="etapes">';
+  // Une barre par section, sans nom (la place manque) : toucher une barre ouvre sa section
   sections.forEach(function (s, i) {
-    html += '<button class="etape' + (i === sectionCourante ? ' active' : '') + '" onclick="allerALaSection(' + i + ')">' +
-      '<span class="barre-etape"><span id="barre-etape-' + i + '"></span></span>' +
-      '<span class="nom-etape">' + echapper(s.nom) + ' <span id="compte-etape-' + i + '"></span></span></button>';
+    html += '<button class="etape' + (i === sectionCourante ? ' active' : '') + '" onclick="allerALaSection(' + i + ')" ' +
+      'aria-label="' + echapper(s.nom) + '" title="' + echapper(s.nom) + '">' +
+      '<span class="barre-etape"><span id="barre-etape-' + i + '"></span></span></button>';
   });
-  html += '  </div></div>' +
-    '<h2 class="titre-section">' + echapper(sections[sectionCourante].nom) + '</h2>' +
+  // Seul le nom de la section en cours est écrit, en entier, dans l'en-tête qui reste en haut de l'écran.
+  // Le toucher déroule la liste de toutes les sections pour en choisir une autre.
+  html += '  </div>' +
+    '  <h2 class="titre-section"><button class="section-active" id="bouton-sections" onclick="basculerListeSections()" aria-expanded="false">' +
+    '<span>' + echapper(sections[sectionCourante].nom) + '</span> <span class="petit" data-compte="' + sectionCourante + '"></span>' +
+    (sections.length > 1 ? ' <span aria-hidden="true">▾</span>' : '') + '</button></h2>' +
+    '  <div class="liste-sections" id="liste-sections" hidden>' +
+    sections.map(function (s, i) {
+      return '<button class="' + (i === sectionCourante ? 'active' : '') + '" onclick="allerALaSection(' + i + ')">' +
+        echapper(s.nom) + ' <span class="petit" data-compte="' + i + '"></span></button>';
+    }).join('') +
+    '  </div>' +
+    '</div>' +
     '<form id="formulaire" oninput="quandLeFormulaireChange()" onchange="quandLeFormulaireChange()" onsubmit="return false">';
 
   sections.forEach(function (s, i) {
@@ -141,6 +153,14 @@ function dessinerFormulaire(numeroSection) {
 function allerALaSection(numero) {
   ficheCourante.reponses = lireReponsesDuFormulaire();
   dessinerFormulaire(numero);
+  window.scrollTo(0, 0);   // on commence la nouvelle section par sa première question
+}
+
+/** Déroule / replie la liste des sections (sous le nom de la section en cours). */
+function basculerListeSections() {
+  var liste = document.getElementById('liste-sections');
+  liste.hidden = !liste.hidden;
+  document.getElementById('bouton-sections').setAttribute('aria-expanded', String(!liste.hidden));
 }
 
 /** La dernière fiche validée du même établissement et du même service, avant celle-ci (ou null). */
@@ -383,7 +403,9 @@ function mettreAJourAffichage(reponses) {
   sectionsDuFormulaire().forEach(function (s, i) {
     var visibles = s.questions.filter(function (q) { return questionVisible(q, reponses); });
     var repondues = visibles.filter(function (q) { return estRepondue(reponses[q.id]); }).length;
-    document.getElementById('compte-etape-' + i).textContent = repondues + '/' + visibles.length;
+    document.querySelectorAll('[data-compte="' + i + '"]').forEach(function (zone) {   // en-tête et liste des sections
+      zone.textContent = repondues + '/' + visibles.length;
+    });
     var barre = document.getElementById('barre-etape-' + i);
     barre.style.width = (visibles.length ? Math.round(repondues * 100 / visibles.length) : 100) + '%';
     barre.classList.toggle('complete', repondues === visibles.length);
