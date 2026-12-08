@@ -164,6 +164,12 @@ var CONFIG_DEMO = {
     {"id": "E13", "famille": "Équipements et outils", "libelle": "Coûts affichés (biologie)", "type": "ETAT", "numerateur": ["B7"], "denominateur": [], "ordre": 28},
     {"id": "E14", "famille": "Équipements et outils", "libelle": "Coûts affichés (radiologie)", "type": "ETAT", "numerateur": ["R7"], "denominateur": [], "ordre": 29}
   ],
+  // Contrôles de cohérence (onglet Controles), tels que le serveur les envoie après lecture
+  controles: [
+    { regle: 'Q10 <= Q9', gauche: ['Q10'], operateur: '<=', droite: ['Q9'], nombre: null, message: '' },
+    { regle: 'Q11 <= Q10', gauche: ['Q11'], operateur: '<=', droite: ['Q10'], nombre: null,
+      message: 'Les bénéficiaires CMU ne peuvent pas dépasser les assurés reçus.' }
+  ],
   alertes: [
     {"question": "Q7", "condition": "=NON", "niveau": "CRITIQUE", "message": "Lecteur FAMOCO en panne", "suivi": "ETAT"},
     {"question": "P6", "condition": "=NON", "niveau": "CRITIQUE", "message": "Logiciel eCMU indisponible", "suivi": "ETAT"},
@@ -365,7 +371,7 @@ function referentielDemo(action, d) {
 
   if (action === 'adminSupprimerReferentiel') {
     var x = lignes[d.ligne - 2];
-    if (!x || x.code !== d.code) return { ok: false, erreur: 'L\'onglet a changé entre-temps. Rechargez la liste.' };
+    if (!x || x.code !== d.cible) return { ok: false, erreur: 'L\'onglet a changé entre-temps. Rechargez la liste.' };
     var fiches = toutesLesFiches();
     var usages = [];
     var compter = function (n, nom) { if (n) usages.push(n + ' ' + nom + (n > 1 ? 's' : '')); };

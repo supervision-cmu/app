@@ -179,6 +179,7 @@ function seDeconnecter() {
   effacerLocal('session');
   effacerLocal('fiches');
   effacerLocal('derniereSynchro');
+  effacerLocal('identiteBase');   // identité de l'onglet Saisies (synchronisation.js)
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
   // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut

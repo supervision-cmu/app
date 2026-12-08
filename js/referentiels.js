@@ -236,7 +236,8 @@ async function supprimerReferentielAdmin(ligne) {
   if (!x || !confirm('Supprimer définitivement « ' + x.nom + ' » (' + x.code + ') ?')) return;
   var zoneMessage = document.getElementById('message-admin');
   try {
-    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, code: x.code, fonction: x.fonction || '' });
+    // « cible » et non « code » : « code » porte déjà le code de l'administrateur (sa session), voir appelAdmin
+    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code, fonction: x.fonction || '' });
     if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
     appliquerReponseReferentiel(type, reponse);
     afficherMessage('Supprimé ✔');

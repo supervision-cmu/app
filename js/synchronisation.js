@@ -100,6 +100,8 @@ async function synchroniser(manuelle) {
         throw new Error(reponse.occupe ? 'Serveur occupé' : reponse.erreur);
       }
 
+      // AVANT de marquer « envoyées » les fiches de ce paquet : seules les anciennes sont oubliées
+      var baseVidee = baseVideeSurLeServeur(reponse.identiteBase);
       traiterResultatsEnvoi(reponse.resultats);
       integrerFichesDuServeur(reponse.fiches);
       if (reponse.agent) {
@@ -113,6 +115,12 @@ async function synchroniser(manuelle) {
         afficherMessage('Les formulaires ont été mis à jour.');
       }
       ecrireLocal('derniereSynchro', reponse.heureServeur);
+      if (baseVidee) {
+        // Les fiches déjà envoyées ont été oubliées : on repart de zéro (synchronisation complète)
+        effacerLocal('derniereSynchro');
+        setTimeout(function () { synchroniser(manuelle); }, 0);
+        return;
+      }
 
     } while (fichesAEnvoyer.length > 0);
 
@@ -190,6 +198,26 @@ function traiterResultatsEnvoi(resultats) {
 }
 
 /** Range sur le téléphone les fiches reçues du serveur. */
+/**
+ * L'onglet Saisies a-t-il été vidé (ou ses premières lignes effacées) depuis la dernière synchronisation ?
+ * (identiteBase : voir identiteDesSaisies, fichier 4_Synchronisation.gs)
+ * Si oui : on oublie les fiches DÉJÀ ENVOYÉES (elles n'existent plus sur le serveur) et la date de la
+ * dernière synchronisation, pour tout recevoir de nouveau. Les brouillons et les fiches pas encore
+ * envoyées sont gardés : ils appartiennent à l'agent. Renvoie true si un nettoyage a eu lieu.
+ */
+function baseVideeSurLeServeur(identiteBase) {
+  if (identiteBase === undefined) return false;   // ancien serveur
+  var connue = lireLocal('identiteBase', null);
+  ecrireLocal('identiteBase', identiteBase);
+  if (connue === null || connue === identiteBase) return false;
+  var fichesParId = lireLocal('fiches', {});
+  Object.keys(fichesParId).forEach(function (id) {
+    if (fichesParId[id].etatEnvoi === 'envoyee') delete fichesParId[id];
+  });
+  ecrireLocal('fiches', fichesParId);
+  return true;
+}
+
 function integrerFichesDuServeur(fichesServeur) {
   // UNE lecture et UNE écriture de la mémoire pour toutes les fiches reçues
   // (et non une par fiche : avec des milliers de fiches, le téléphone se figeait plusieurs minutes).
