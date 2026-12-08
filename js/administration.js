@@ -71,6 +71,7 @@ function libelleRole(code) {
 
 /** Écran principal : PIN provisoire à transmettre (s'il y en a un), résumé, recherche, liste. */
 function dessinerAdmin() {
+  if (adminOnglet === 'IMPORT') { dessinerImport(); return; }        // import en masse : import.js
   if (adminOnglet !== 'AGENTS') { dessinerReferentiel(); return; }   // autres onglets : referentiels.js
   var actifs = adminAgents.filter(function (a) { return a.actif; });
   var aChanger = actifs.filter(function (a) { return a.etatPin !== 'choisi'; }).length;

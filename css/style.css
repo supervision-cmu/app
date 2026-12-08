@@ -422,6 +422,13 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .actions-admin { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--couleur-bordure); display: flex; flex-direction: column; gap: 8px; }
 /* Console : choix de la rubrique (Agents, Établissements... Paramètres) */
 .rubrique-admin { display: block; margin-bottom: 12px; font-weight: 600; }
+/* Import Excel : colonnes attendues et bilan ligne par ligne */
+.colonnes-import { display: flex; flex-wrap: wrap; gap: 4px; }
+.colonnes-import span { background: var(--couleur-fond); border: 1px solid var(--couleur-bordure); border-radius: 6px; padding: 2px 6px; font-size: 0.8rem; }
+.actions-import { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.bilan-import { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
+.bilan-import li { padding: 6px 0; border-bottom: 1px solid var(--couleur-bordure); }
+.bilan-import li.refusee { color: var(--couleur-erreur); }
 /* Ancienne barre d'onglets de la console (v1.19), remplacée par la liste « Rubrique » */
 .onglets-admin { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }   /* sur 2 lignes si l'écran est étroit */
 .onglet-admin { flex-shrink: 0; width: auto; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--couleur-bordure);

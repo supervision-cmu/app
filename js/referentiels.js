@@ -124,7 +124,8 @@ function libelleDe(options, valeur) {
 function htmlOngletsAdmin() {
   var groupes = [
     ['Organisation', [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['SERVICES', 'Services'], ['SOUS_SERVICES', 'Sous-services']]],
-    ['Formulaire et tableau de bord', [['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'], ['INDICATEURS', 'Indicateurs'], ['PARAMETRES', 'Paramètres']]]
+    ['Formulaire et tableau de bord', [['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'], ['INDICATEURS', 'Indicateurs'], ['PARAMETRES', 'Paramètres']]],
+    ['Outils', [['IMPORT', 'Import Excel']]]   // import.js
   ];
   return '<label class="rubrique-admin">Rubrique <select id="rubrique-admin" onchange="changerOngletAdmin(this.value)">' +
     groupes.map(function (g) {
@@ -137,7 +138,9 @@ function htmlOngletsAdmin() {
 function changerOngletAdmin(onglet) {
   adminOnglet = onglet;
   adminPinMontre = null;
-  if (onglet === 'AGENTS') chargerAgentsAdmin(); else dessinerReferentiel();
+  if (onglet === 'AGENTS') chargerAgentsAdmin();
+  else if (onglet === 'IMPORT') dessinerImport();
+  else dessinerReferentiel();
 }
 
 /** Charge les onglets dont la rubrique a besoin et qui ne sont pas encore chargés (en parallèle). */

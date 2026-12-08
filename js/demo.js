@@ -201,6 +201,7 @@ function changerPinDemo(code, actuel, nouveau) {
  * sur AGENTS_DEMO (gardé jusqu'au rechargement de la page).
  */
 function adminDemo(action, donnees, codeAdmin) {
+  if (action === 'adminModeleImport' || action === 'adminImporter') return importDemo(action, donnees, codeAdmin);
   if (donnees.type) return referentielDemo(action, donnees);   // établissements, services, sous-services
   function liste() {
     return Object.keys(AGENTS_DEMO).map(function (code, i) {
@@ -389,7 +390,7 @@ function referentielDemo(action, d) {
     }
     if (type === 'QUESTIONS' && typeof v.choix === 'string') v.choix = v.choix.split(';').map(function (s) { return s.trim(); }).filter(Boolean);
     ['ordre', 'min', 'max'].forEach(function (k) { if (k in v) v[k] = v[k] === '' ? '' : Number(v[k]); });
-    if (type === 'QUESTIONS' && (v.type === 'CHOIX' || v.type === 'CHOIX_MULTIPLE') && v.choix.length < 2) {
+    if (type === 'QUESTIONS' && (v.type === 'CHOIX' || v.type === 'CHOIX_MULTIPLE') && (v.choix || []).length < 2) {
       return { ok: false, erreur: 'Une question à choix doit avoir au moins 2 choix (séparés par ;).' };
     }
     if (type === 'QUESTIONS' && v.min !== '' && v.max !== '' && v.min > v.max) return { ok: false, erreur: 'Le minimum dépasse le maximum.' };
@@ -496,4 +497,96 @@ function analyserControleDemo(regle) {
   var services = ids.map(function (id) { return parId[id].service; }).filter(function (s, i, t) { return t.indexOf(s) === i; });
   if (services.length > 1) return 'questions de services différents (' + services.join(', ') + ')';
   return '';
+}
+
+/* ---------------------------------------------------------------------
+ *  Démonstration de l'import en masse (le vrai est dans 10_Import.gs) : chaque ligne passe par
+ *  referentielDemo / adminDemo comme une saisie de la console. Simulation ou ligne refusée :
+ *  tout est remis comme avant (tout ou rien).
+ * --------------------------------------------------------------------- */
+function importDemo(action, d, codeAdmin) {
+  var type = d.type;
+  var champsDe = {
+    AGENTS: ['code', 'nom', 'role', 'etablissements', 'telephone', 'actif', 'fonction', 'sousService'],
+    ETABLISSEMENTS: ['code', 'nom', 'district', 'region', 'type', 'services', 'actif'],
+    SERVICES: ['code', 'nom', 'ordre', 'description', 'actif'],
+    SOUS_SERVICES: ['etablissements', 'fonction', 'code', 'nom', 'ordre', 'actif'],
+    QUESTIONS: ['code', 'service', 'sousSection', 'ordre', 'libelle', 'type', 'choix', 'obligatoire', 'commentaire', 'afficherSi',
+                'reponseAttendue', 'aide', 'min', 'max', 'actif', 'messageErreur', 'obligatoireSi', 'format'],
+    CONTROLES: ['regle', 'message', 'actif', 'niveau'], ALERTES: ['question', 'condition', 'niveau', 'message', 'actif', 'suivi'],
+    INDICATEURS: ['code', 'famille', 'libelle', 'type', 'numerateur', 'denominateur', 'ordre', 'actif'],
+    FICHES: ['date', 'etab', 'service', 'sousService', 'agent'].concat(CONFIG_DEMO.questions.map(function (q) { return q.id; }))
+  };
+  if (!champsDe[type]) return { ok: false, erreur: 'Import impossible pour : ' + type };
+  if (action === 'adminModeleImport') return { ok: true, titres: champsDe[type], champs: champsDe[type] };
+  referentielDemo('adminListerReferentiel', { type: 'SERVICES' });   // REF_DEMO prêt
+  var sauvegarde = JSON.stringify({ ref: REF_DEMO, config: CONFIG_DEMO, agents: AGENTS_DEMO, fiches: lireLocal('fiches', {}) });
+  var oui = function (x, defaut) { return String(x).trim() === '' ? defaut : /^(OUI|O|1|VRAI|X)$/i.test(String(x).trim()); };
+  var resultats = [], pins = [];
+  d.lignes.forEach(function (b, i) {
+    var numero = i + 2, r;
+    if (type === 'AGENTS') {
+      var existant = b.code ? AGENTS_DEMO[String(b.code).toUpperCase()] : null;
+      var liste = adminDemo('adminListerAgents', {}, codeAdmin).agents;
+      var a = Object.assign({}, existant ? liste.filter(function (x) { return x.code === existant.code; })[0] : { ligne: 0, role: 'AGENT', actif: true, etablissements: [] },
+        { code: String(b.code || '').toUpperCase() || ('A' + ('00' + (liste.length + 1)).slice(-3)) });
+      Object.keys(b).forEach(function (k) { if (existant && String(b[k]).trim() === '') delete b[k]; });   // case vide = valeur gardée
+      ['nom', 'telephone'].forEach(function (k) { if (k in b) a[k] = String(b[k]); });
+      if ('role' in b) a.role = String(b.role).toUpperCase();
+      if ('etablissements' in b) a.etablissements = String(b.etablissements).split(';').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+      if ('actif' in b) a.actif = oui(b.actif, true);
+      if (['AGENT', 'SUPERVISEUR', 'ADMIN'].indexOf(a.role) < 0) { resultats.push({ numero: numero, erreur: 'Rôle inconnu : ' + a.role }); return; }
+      r = adminDemo('adminEnregistrerAgent', { agent: a }, codeAdmin);
+      if (r.pinProvisoire) pins.push({ code: a.code, nom: a.nom, pin: r.pinProvisoire });
+      resultats.push(r.ok ? { numero: numero, action: existant ? 'modification' : 'ajout', code: a.code } : { numero: numero, erreur: r.erreur });
+      return;
+    }
+    if (type === 'FICHES') {
+      var service = CONFIG_DEMO.services.filter(function (s) { return s.code === String(b.service || '').toUpperCase(); })[0];
+      var etab = CONFIG_DEMO.etablissements.filter(function (e) { return e.code === String(b.etab || '').toUpperCase(); })[0];
+      var date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date)
+        : (String(b.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) ? String(b.date).replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, function (x, j, m, a) { return a + '-' + ('0' + m).slice(-2) + '-' + ('0' + j).slice(-2); }) : '');
+      if (!date) { resultats.push({ numero: numero, erreur: 'Date illisible' }); return; }
+      if (!etab || !service) { resultats.push({ numero: numero, erreur: 'Établissement ou service inconnu' }); return; }
+      var reponses = {};
+      CONFIG_DEMO.questions.forEach(function (q) {
+        var x = String(b[q.id] === undefined ? '' : b[q.id]).trim();
+        if (x === '' || q.service !== service.code) return;
+        reponses[q.id] = q.type === 'NOMBRE' ? { valeur: Number(x.replace(',', '.')) } : { valeur: x.toUpperCase() === 'OUI' || x.toUpperCase() === 'NON' ? x.toUpperCase() : x };
+      });
+      var agent = AGENTS_DEMO[String(b.agent || codeAdmin).toUpperCase()] || AGENTS_DEMO[codeAdmin];
+      enregistrerFicheLocale({ id: 'IMP-' + Date.now() + '-' + i, dateVisite: date, etabCode: etab.code, etabNom: etab.nom, serviceCode: service.code,
+        serviceNom: service.nom, sousServiceCode: '', sousServiceNom: '', agentCode: agent.code, agentNom: agent.nom,
+        creeLe: new Date().toISOString(), modifieLe: new Date().toISOString(), statut: 'VALIDEE', etatEnvoi: 'envoyee', reponses: reponses });
+      resultats.push({ numero: numero, action: 'ajout' });
+      return;
+    }
+    // Rubriques de la console : ligne existante (même code) = modification des colonnes présentes
+    var lignes = REF_DEMO[type];
+    var cle = function (x) { return type === 'SOUS_SERVICES' ? x.fonction + '|' + x.code : x.code; };
+    var v = {};
+    Object.keys(b).forEach(function (k) { if (String(b[k]).trim() !== '') v[k] = b[k]; });   // case vide = valeur actuelle gardée
+    ['code', 'fonction', 'service', 'type', 'niveau', 'question'].forEach(function (k) { if (k in v) v[k] = String(v[k]).toUpperCase(); });
+    ['actif', 'obligatoire', 'commentaire'].forEach(function (k) { if (k in v) v[k] = oui(v[k], k === 'actif'); });
+    ['etablissements', 'services'].forEach(function (k) { if (k in v) v[k] = String(v[k]).split(';').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean); });
+    var index = (type === 'CONTROLES' || type === 'ALERTES') ? -1 : lignes.findIndex(function (x) { return cle(x) === cle(v); });
+    var valeurs = index >= 0 ? Object.assign({}, lignes[index], v) : Object.assign({ actif: true }, v);
+    if (index >= 0 && JSON.stringify(valeurs) === JSON.stringify(lignes[index])) { resultats.push({ numero: numero, action: 'inchangé' }); return; }
+    r = referentielDemo('adminEnregistrerReferentiel', { type: type, ligne: index >= 0 ? index + 2 : 0, valeurs: valeurs });
+    resultats.push(r.ok ? { numero: numero, action: index >= 0 ? 'modification' : 'ajout' } : { numero: numero, erreur: r.erreur });
+  });
+  var refusees = resultats.filter(function (x) { return x.erreur; }).length;
+  var compte = function (a) { return resultats.filter(function (x) { return x.action === a; }).length; };
+  var bilan = { ok: true, resultats: resultats, refusees: refusees, ajouts: compte('ajout'), modifications: compte('modification'),
+                simulation: d.simulation !== false, ecrit: d.simulation === false && refusees === 0 };
+  if (!bilan.ecrit) {
+    // Simulation ou refus : on remet tout comme avant
+    var avant = JSON.parse(sauvegarde);
+    REF_DEMO = avant.ref; CONFIG_DEMO = avant.config; ecrireLocal('fiches', avant.fiches);
+    Object.keys(AGENTS_DEMO).forEach(function (k) { delete AGENTS_DEMO[k]; }); Object.assign(AGENTS_DEMO, avant.agents);
+  } else {
+    bilan.pins = pins;
+    bilan.config = JSON.parse(JSON.stringify(CONFIG_DEMO));
+  }
+  return bilan;
 }
