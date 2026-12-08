@@ -149,6 +149,77 @@ function nomDuFiltreService(config, filtre) {
   return nom + ' · ' + (sous ? sous.nom : morceaux[1]);
 }
 
+/* ---------------------------------------------------------------------
+ *  CONTRÔLES DE COHÉRENCE (onglet Controles du Sheet, lu par le serveur)
+ *  Ex. « U5 <= U4 » : les assurés CMU reçus ne peuvent pas dépasser les patients reçus.
+ *  Utilisés à la validation d'une fiche (formulaire.js), dans la liste des fiches et au tableau de bord
+ *  (une fiche incohérente n'est pas comptée).
+ * --------------------------------------------------------------------- */
+
+/** Valeur chiffrée d'une réponse : NOMBRE, ou OUI_NON_NOMBRE (NON = 0). null = pas (encore) de nombre. */
+function valeurNumerique(q, r) {
+  if (!q || !r) return null;
+  var vide = function (x) { return x === '' || x === undefined || x === null; };
+  if (q.type === 'NOMBRE') return vide(r.valeur) ? null : Number(r.valeur);
+  if (q.type === 'OUI_NON_NOMBRE') {
+    if (r.valeur === 'NON') return 0;
+    if (r.valeur === 'OUI' && !vide(r.nombre)) return Number(r.nombre);
+  }
+  return null;
+}
+
+var OPERATEURS_CONTROLE = { '<=': 'inférieur ou égal à', '<': 'inférieur à', '>=': 'supérieur ou égal à', '>': 'supérieur à', '=': 'égal à' };
+
+/**
+ * Contrôles non respectés par une fiche : [ { ids: ['U5', 'U4'], message, niveau } ]
+ * (niveau BLOQUANT : la fiche ne peut pas être validée ; AVERTISSEMENT : elle peut l'être, après confirmation).
+ * Un contrôle dont une réponse manque (pas encore saisie, question cachée) n'est pas vérifié.
+ */
+function incoherencesDeLaFiche(fiche, config) {
+  var parId = {};
+  config.questions.forEach(function (q) { parId[q.id] = q; });
+  var resultat = [];
+  (config.controles || []).forEach(function (c) {
+    var ids = c.gauche.concat(c.droite);
+    if (!ids.every(function (id) { return parId[id] && parId[id].service === fiche.serviceCode; })) return;
+    var somme = function (liste) {
+      var total = 0;
+      for (var i = 0; i < liste.length; i++) {
+        var v = valeurNumerique(parId[liste[i]], (fiche.reponses || {})[liste[i]]);
+        if (v === null || isNaN(v)) return null;
+        total += v;
+      }
+      return total;
+    };
+    var gauche = somme(c.gauche);
+    var droite = c.nombre !== null ? c.nombre : somme(c.droite);
+    if (gauche === null || droite === null) return;
+    var respecte = { '<=': gauche <= droite, '<': gauche < droite, '>=': gauche >= droite, '>': gauche > droite, '=': gauche === droite }[c.operateur];
+    if (respecte) return;
+    resultat.push({ ids: ids, message: c.message || messageDuControle(c, parId, gauche, droite),
+                    niveau: c.niveau === 'AVERTISSEMENT' ? 'AVERTISSEMENT' : 'BLOQUANT' });
+  });
+  return resultat;
+}
+
+/** Fiches signalées ({ fiche, messages }) de la période, les plus récentes d'abord. */
+function dansLaPeriode(liste, debut, fin) {
+  return liste.filter(function (x) { return x.fiche.dateVisite >= debut && x.fiche.dateVisite <= fin; })
+    .sort(function (a, b) { return a.fiche.dateVisite < b.fiche.dateVisite ? 1 : -1; });
+}
+
+/** Message automatique : « « Assurés CMU reçus » (25) doit être inférieur ou égal à « Patients reçus » (20). » */
+function messageDuControle(c, parId, gauche, droite) {
+  var noms = function (ids) {
+    return ids.map(function (id) {
+      var libelle = parId[id].libelle;
+      return '« ' + (libelle.length > 60 ? libelle.substring(0, 57) + '…' : libelle) + ' »';
+    }).join(' + ');
+  };
+  return noms(c.gauche) + ' (' + gauche + ') doit être ' + OPERATEURS_CONTROLE[c.operateur] + ' ' +
+    (c.nombre !== null ? c.nombre : noms(c.droite) + ' (' + droite + ')') + '.';
+}
+
 /** Choix du filtre « service » : chaque grande fonction, puis ses sous-services (« — Urgence de pédiatrie »). */
 function choixDuFiltreService(config) {
   var choix = [];
@@ -187,6 +258,17 @@ function calculerTableauDeBord(donnees) {
     return f.statut === 'VALIDEE' && etabCorrespond(f.etabCode, filtres.etab) && serviceCorrespond(f, filtres.service);
   });
 
+  // Fiches aux chiffres incohérents (contrôle BLOQUANT non respecté) : écartées de TOUS les calculs, listées à part.
+  // Fiches « à vérifier » (contrôle AVERTISSEMENT) : comptées, mais listées pour être vérifiées.
+  var fichesIncoherentes = [], fichesAVerifier = [];
+  fichesLieu = fichesLieu.filter(function (f) {
+    var incoherences = incoherencesDeLaFiche(f, config);
+    if (incoherences.length === 0) return true;
+    var bloquant = incoherences.some(function (x) { return x.niveau === 'BLOQUANT'; });
+    (bloquant ? fichesIncoherentes : fichesAVerifier).push({ fiche: f, messages: incoherences.map(function (x) { return x.message; }) });
+    return !bloquant;
+  });
+
   // Agents concernés par les filtres (activité, alerte « non synchronisé ») : voir agentCorrespond
   var agentsFiltres = (donnees.agents || []).filter(function (a) { return agentCorrespond(a, filtres); });
 
@@ -206,7 +288,10 @@ function calculerTableauDeBord(donnees) {
   var reglesParQuestion = tdbReglesParQuestion(config.alertes || []);
   var resultat = {
     periode: { debut: debut, fin: aujourdhui, jours: jours },
-    nbFichesAnalysees: fichesPeriode.length
+    nbFichesAnalysees: fichesPeriode.length,
+    // Fiches incohérentes de la période (les plus récentes d'abord)
+    incoherentes: dansLaPeriode(fichesIncoherentes, debut, aujourdhui),
+    aVerifier: dansLaPeriode(fichesAVerifier, debut, aujourdhui)
   };
 
   resultat.anomalies = tdbAnomalies(fichesLieu, config.questions, reglesParQuestion, aujourdhui, debut);

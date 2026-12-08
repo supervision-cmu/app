@@ -212,7 +212,7 @@ function htmlQuestion(q, r) {
     html += '<input type="number" inputmode="numeric" name="' + id + '" value="' + echapper(r.valeur) + '"' + attributsMinMax(q) + '>';
   }
   else if (q.type === 'TEXTE_LONG') {
-    html += '<textarea name="' + id + '">' + echapper(r.valeur) + '</textarea>';
+    html += '<textarea name="' + id + '"' + attributsTexte(q) + '>' + echapper(r.valeur) + '</textarea>';
   }
   else if (q.type === 'DATE') {
     html += '<input type="date" name="' + id + '" value="' + echapper(r.valeur) + '">';
@@ -232,7 +232,7 @@ function htmlQuestion(q, r) {
     }
   }
   else { // TEXTE (et tout type inconnu)
-    html += '<input name="' + id + '" value="' + echapper(r.valeur) + '">';
+    html += '<input name="' + id + '" value="' + echapper(r.valeur) + '"' + attributsTexte(q) + '>';
   }
 
   // Commentaire : caché derrière un lien, sauf s'il est déjà rempli
@@ -260,7 +260,17 @@ function attributsMinMax(q) {
   var attributs = '';
   if (q.min !== null && q.min !== undefined) attributs += ' min="' + q.min + '"';
   if (q.max !== null && q.max !== undefined) attributs += ' max="' + q.max + '"';
+  if (String(q.format || '').toUpperCase() === 'ENTIER') attributs += ' step="1"';   // clavier sans virgule
   return attributs;
+}
+
+/** Champ texte : longueur maximale et clavier chiffré selon la colonne Format. */
+function attributsTexte(q) {
+  var format = String(q.format || '').toUpperCase();
+  var longueur = format.match(/^LONGUEUR\s*<=\s*(\d+)$/);
+  if (longueur) return ' maxlength="' + longueur[1] + '"';
+  if (format === 'CHIFFRES') return ' inputmode="numeric"';
+  return '';
 }
 
 function estChoixAutre(choix) {
@@ -483,13 +493,30 @@ function conditionRemplie(condition, reponses) {
  * --------------------------------------------------------------------- */
 
 /** Renvoie la liste des erreurs : [{ id: 'Q9', message: 'Réponse obligatoire' }, ...]. */
+/**
+ * Contrôles de cohérence non respectés, au même format que verifierReponses : [ { id, message } ],
+ * une entrée par question concernée, dans l'ordre des questions (la première ouvre sa section).
+ */
+function erreursDeCoherence(reponses) {
+  var ordre = questionsDuService(ficheCourante.serviceCode).map(function (q) { return q.id; });
+  var erreurs = [];
+  incoherencesDeLaFiche({ serviceCode: ficheCourante.serviceCode, reponses: reponses }, configuration()).forEach(function (x) {
+    x.ids.forEach(function (id) {
+      if (!erreurs.some(function (e) { return e.id === id && e.message === x.message; })) erreurs.push({ id: id, message: x.message, niveau: x.niveau });
+    });
+  });
+  return erreurs.sort(function (a, b) { return ordre.indexOf(a.id) - ordre.indexOf(b.id); });
+}
+
 function verifierReponses(reponses) {
   var erreurs = [];
   questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
     if (!questionVisible(q, reponses)) return; // une question cachée n'est jamais obligatoire
     var r = reponses[q.id] || {};
 
-    if (q.obligatoire && !estRepondue(r)) {
+    // Obligatoire, ou obligatoire seulement selon une autre réponse (colonne « Obligatoire si »)
+    var obligatoire = q.obligatoire || (q.obligatoireSi ? conditionRemplie(q.obligatoireSi, reponses) : false);
+    if (obligatoire && !estRepondue(r)) {
       erreurs.push({ id: q.id, message: 'Réponse obligatoire' });
       return;
     }
@@ -505,8 +532,42 @@ function verifierReponses(reponses) {
     if (contientChoixAutre(r.valeur) && !r.autre) {
       erreurs.push({ id: q.id, message: 'Précisez la réponse « Autre »' });
     }
+    var formatNonRespecte = problemeDeFormatReponse(q, r);
+    if (formatNonRespecte) erreurs.push({ id: q.id, message: formatNonRespecte });
   });
-  return erreurs;
+  // Colonne « Message d'erreur » : remplace les messages automatiques de la question (une seule fois)
+  var parId = {};
+  questionsDuService(ficheCourante.serviceCode).forEach(function (q) { parId[q.id] = q; });
+  return erreurs.filter(function (e, i) {
+    if (!parId[e.id].messageErreur) return true;
+    e.message = parId[e.id].messageErreur;
+    return erreurs.findIndex(function (x) { return x.id === e.id; }) === i;
+  });
+}
+
+/**
+ * Colonne Format d'une question : ENTIER (nombre), CHIFFRES, LONGUEUR<=n, MOTIF:expression (texte).
+ * Renvoie le message si la réponse ne le respecte pas, '' sinon (ou si rien n'est saisi).
+ */
+function problemeDeFormatReponse(q, r) {
+  var format = String(q.format || '').trim();
+  if (!format) return '';
+  var haut = format.toUpperCase();
+  var nombre = q.type === 'NOMBRE' ? r.valeur : (q.type === 'OUI_NON_NOMBRE' ? r.nombre : undefined);
+  if (haut === 'ENTIER') {
+    return (nombre !== '' && nombre !== undefined && nombre !== null && !Number.isInteger(Number(nombre))) ? 'Nombre entier attendu' : '';
+  }
+  var texte = (q.type === 'TEXTE' || q.type === 'TEXTE_LONG') ? String(r.valeur || '') : '';
+  if (texte === '') return '';
+  if (haut === 'CHIFFRES' && !/^\d+$/.test(texte)) return 'Chiffres uniquement';
+  var longueur = haut.match(/^LONGUEUR\s*<=\s*(\d+)$/);
+  if (longueur && texte.length > Number(longueur[1])) return longueur[1] + ' caractères au plus';
+  if (/^MOTIF:/i.test(format)) {
+    try {
+      if (!new RegExp('^(?:' + format.substring(6) + ')$').test(texte)) return 'Format attendu non respecté';
+    } catch (e) { return ''; }   // motif illisible : refusé par « Vérifier les questions », on ne bloque pas l'agent
+  }
+  return '';
 }
 
 /**
@@ -528,16 +589,33 @@ async function enregistrerFiche(valider) {
 
   if (valider) {
     var erreurs = verifierReponses(reponses);
+    // Réponses complètes : on vérifie alors qu'elles sont cohérentes entre elles (onglet Controles).
+    // BLOQUANT : impossible de valider. AVERTISSEMENT : l'agent confirme que les chiffres sont justes.
+    var incoherent = false;
+    if (erreurs.length === 0) {
+      var coherence = erreursDeCoherence(reponses);
+      var bloquantes = coherence.filter(function (e) { return e.niveau !== 'AVERTISSEMENT'; });
+      var messages = coherence.map(function (e) { return e.message; }).filter(function (m, i, t) { return t.indexOf(m) === i; });
+      if (bloquantes.length > 0) {
+        erreurs = bloquantes;
+        incoherent = true;
+      } else if (coherence.length > 0 &&
+                 !confirm('Chiffres inhabituels :\n\n• ' + messages.join('\n• ') + '\n\nLes chiffres sont-ils justes ? Valider quand même ?')) {
+        erreurs = coherence;   // l'agent préfère vérifier : on lui montre les questions concernées
+        incoherent = true;
+      }
+    }
     if (erreurs.length > 0) {
       // On ouvre la section de la première question à compléter
       ficheCourante.reponses = reponses;
       dessinerFormulaire(sectionDeLaQuestion(erreurs[0].id));
       erreurs.forEach(function (e) {
         document.getElementById('bloc-' + e.id).classList.add('en-erreur');
-        document.getElementById('erreur-' + e.id).textContent = e.message;
+        var zone = document.getElementById('erreur-' + e.id);
+        zone.textContent = zone.textContent ? zone.textContent + ' ' + e.message : e.message;   // plusieurs contrôles possibles
       });
       document.getElementById('bloc-' + erreurs[0].id).scrollIntoView({ behavior: 'smooth', block: 'center' });
-      afficherMessage(erreurs.length + ' question(s) à compléter');
+      afficherMessage(incoherent ? 'Chiffres incohérents : corrigez les réponses signalées' : erreurs.length + ' question(s) à compléter');
       return;
     }
   }

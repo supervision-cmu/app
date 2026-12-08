@@ -53,18 +53,24 @@ var REF_ADMIN = {
       { nom: 'reponseAttendue', libelle: 'Réponse attendue', genre: 'choix', options: [['', '—'], ['OUI', 'OUI'], ['NON', 'NON']], aide: 'Sert au taux de conformité.' },
       { nom: 'aide', libelle: 'Aide affichée sous la question', genre: 'texte' },
       { nom: 'min', libelle: 'Minimum', genre: 'nombre' },
-      { nom: 'max', libelle: 'Maximum', genre: 'nombre' }
+      { nom: 'max', libelle: 'Maximum', genre: 'nombre' },
+      { nom: 'obligatoireSi', libelle: 'Obligatoire si', genre: 'texte', aide: 'Vide = selon « Réponse obligatoire ». Ex. Q3=OUI : obligatoire seulement si Q3 vaut OUI.' },
+      { nom: 'format', libelle: 'Format', genre: 'texte', suggestions: 'formats',
+        aide: 'Nombre : ENTIER. Texte : CHIFFRES, LONGUEUR<=20, ou MOTIF:… (expression). Vide = libre.' },
+      { nom: 'messageErreur', libelle: 'Message d\'erreur', genre: 'texte', aide: 'Vide = messages automatiques. Sinon, remplace tous les messages de cette question.' }
     ]
   },
   CONTROLES: {
     titre: 'Contrôles', nouveau: 'Nouveau contrôle', besoin: ['SERVICES', 'QUESTIONS', 'CONTROLES'],
     aide: 'Cohérence entre les réponses d\'une même fiche. Une fiche qui ne respecte pas un contrôle ne peut pas être validée.',
     titreLigne: function (x) { return x.regle; },
-    detail: function (x) { return x.message || 'message automatique'; },
+    detail: function (x) { return (x.niveau === 'AVERTISSEMENT' ? 'avertissement' : 'bloquant') + ' · ' + (x.message || 'message automatique'); },
     champs: [
       { nom: 'regle', libelle: 'Règle', genre: 'texte', obligatoire: true,
         aide: 'Ex. U5 <= U4 ou U12 + U13 <= U5. Comparaisons : <= < >= > =. Questions chiffrées d\'un même service.' },
-      { nom: 'message', libelle: 'Message', genre: 'texte', aide: 'Vide = message automatique avec les valeurs saisies.' }
+      { nom: 'message', libelle: 'Message', genre: 'texte', aide: 'Vide = message automatique avec les valeurs saisies.' },
+      { nom: 'niveau', libelle: 'Niveau', genre: 'choix', options: [['', 'Bloquant : la fiche ne peut pas être validée'],
+        ['AVERTISSEMENT', 'Avertissement : l\'agent peut valider après avoir confirmé ses chiffres']] }
     ]
   },
   ALERTES: {
@@ -385,6 +391,7 @@ function suggestionsRef(sorte, x) {
       .map(function (q) { return q.sousSection; });
   }
   if (sorte === 'familles') return (adminRef.INDICATEURS || []).map(function (i) { return i.famille; });
+  if (sorte === 'formats') return ['ENTIER', 'DECIMAL', 'CHIFFRES', 'LONGUEUR<=20', 'MOTIF:'];
   return [];
 }
 

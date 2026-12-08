@@ -343,9 +343,10 @@ function referentielDemo(action, d) {
       QUESTIONS: CONFIG_DEMO.questions.map(function (q) {
         return { code: q.id, service: q.service, sousSection: q.sousSection, ordre: q.ordre, libelle: q.libelle, type: q.type,
                  choix: (q.choix || []).slice(), obligatoire: q.obligatoire, commentaire: q.commentaire, afficherSi: q.afficherSi,
-                 reponseAttendue: q.reponseAttendue, aide: q.aide, min: q.min === null ? '' : q.min, max: q.max === null ? '' : q.max, actif: true };
+                 reponseAttendue: q.reponseAttendue, aide: q.aide, min: q.min === null ? '' : q.min, max: q.max === null ? '' : q.max, actif: true,
+                 messageErreur: q.messageErreur || '', obligatoireSi: q.obligatoireSi || '', format: q.format || '' };
       }),
-      CONTROLES: (CONFIG_DEMO.controles || []).map(function (c) { return { regle: c.regle, message: c.message, actif: true }; }),
+      CONTROLES: (CONFIG_DEMO.controles || []).map(function (c) { return { regle: c.regle, message: c.message, actif: true, niveau: c.niveau === 'AVERTISSEMENT' ? 'AVERTISSEMENT' : '' }; }),
       ALERTES: CONFIG_DEMO.alertes.map(function (a) {
         return { question: a.question, condition: a.condition, niveau: a.niveau, message: a.message, actif: true, suivi: a.suivi };
       }),
@@ -448,13 +449,14 @@ function referentielDemo(action, d) {
   CONFIG_DEMO.questions = actifs('QUESTIONS').sort(parOrdre).map(function (q) {
     return { id: q.code, service: q.service, sousSection: q.sousSection || '', ordre: Number(q.ordre) || 0, libelle: q.libelle, type: q.type,
              choix: (q.choix || []).slice(), obligatoire: !!q.obligatoire, commentaire: !!q.commentaire, afficherSi: q.afficherSi || '',
-             reponseAttendue: q.reponseAttendue || '', aide: q.aide || '', min: q.min === '' ? null : q.min, max: q.max === '' ? null : q.max };
+             reponseAttendue: q.reponseAttendue || '', aide: q.aide || '', min: q.min === '' ? null : q.min, max: q.max === '' ? null : q.max,
+             messageErreur: q.messageErreur || '', obligatoireSi: q.obligatoireSi || '', format: q.format || '' };
   });
   CONFIG_DEMO.controles = actifs('CONTROLES').filter(function (c) { return !analyserControleDemo(c.regle); }).map(function (c) {
     var m = c.regle.toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9_+]+)(<=|>=|<|>|=)([A-Z0-9_+.]+)$/);
     var nombre = /^\d+(\.\d+)?$/.test(m[3]);
     return { regle: c.regle, gauche: m[1].split('+').filter(Boolean), operateur: m[2], droite: nombre ? [] : m[3].split('+').filter(Boolean),
-             nombre: nombre ? Number(m[3]) : null, message: c.message || '' };
+             nombre: nombre ? Number(m[3]) : null, message: c.message || '', niveau: c.niveau === 'AVERTISSEMENT' ? 'AVERTISSEMENT' : 'BLOQUANT' };
   });
   CONFIG_DEMO.alertes = actifs('ALERTES').map(function (a) {
     return { question: a.question, condition: a.condition, niveau: a.niveau || 'IMPORTANT', message: a.message, suivi: a.suivi === 'EVENEMENT' ? 'EVENEMENT' : 'ETAT' };

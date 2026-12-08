@@ -183,6 +183,7 @@ textarea { min-height: 70px; resize: vertical; }
 .etiquette.erreur { color: var(--couleur-erreur); }
 /* Fiches aux chiffres incohérents (contrôles de cohérence) */
 .alerte-incoherence { border-left: 4px solid var(--couleur-erreur); }
+.alerte-incoherence.a-verifier { border-left-color: var(--couleur-attente); }
 .liste-incoherences { margin: 8px 0 0; padding-left: 18px; }
 .liste-incoherences li { margin-bottom: 8px; }
 

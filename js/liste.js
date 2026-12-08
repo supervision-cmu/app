@@ -135,6 +135,7 @@ function afficherListe() {
              (f.agentCode !== agentConnecte().code ? ' · ' + echapper(f.agentNom) : '') +
              (conformite !== null ? ' · Conformité ' + conformite + '\u00a0%' : '') + '</span>' +
              pastilleAnomalies(anomalies) +
+             etiquetteCoherence(f) +
       '  </div>' +
       etiquetteEtat(f) +
       '</div>';
@@ -166,6 +167,17 @@ function pastilleAnomalies(anomalies) {
 }
 
 /** Petite étiquette colorée indiquant l'état d'envoi (avec un symbole : pas seulement une couleur). */
+/** Fiche validée qui ne respecte pas un contrôle : « Chiffres incohérents » (bloquant) ou « À vérifier » (avertissement). */
+function etiquetteCoherence(f) {
+  if (f.statut !== 'VALIDEE') return '';
+  var incoherences = incoherencesDeLaFiche(f, configuration());
+  if (incoherences.length === 0) return '';
+  if (incoherences.some(function (x) { return x.niveau === 'BLOQUANT'; })) {
+    return '<span class="etiquette erreur" title="Non comptée au tableau de bord">⚠ Chiffres incohérents</span>';
+  }
+  return '<span class="etiquette a_envoyer" title="Comptée, mais chiffres inhabituels">⚠ À vérifier</span>';
+}
+
 function etiquetteEtat(fiche) {
   if (fiche.messageEnvoi) return '<span class="etiquette erreur">✖ Erreur</span>';
   if (fiche.etatEnvoi === 'envoyee') return '<span class="etiquette envoyee">✔ Envoyée</span>';

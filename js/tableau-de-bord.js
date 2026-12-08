@@ -288,7 +288,7 @@ function dessinerTableau(t, texteSource) {
     '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' /* +
     ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>' */;
 
-  var html = htmlSuiviAnomalies(t.anomalies);
+  var html = htmlFichesIncoherentes(t.incoherentes) + htmlFichesIncoherentes(t.aVerifier, true) + htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
   html += htmlChiffresCles(t.chiffresCles);
   if (estSuperviseur()) {
@@ -312,6 +312,24 @@ function dessinerTableau(t, texteSource) {
 }
 
 /* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
+/**
+ * Fiches de la période aux chiffres incohérents (onglet Controles) : elles ne sont comptées nulle part
+ * dans le tableau de bord. On les liste pour qu'elles soient corrigées (ou leurs auteurs relancés).
+ */
+function htmlFichesIncoherentes(liste, avertissement) {
+  if (!liste || liste.length === 0) return '';
+  var s = liste.length > 1 ? 's' : '';
+  // avertissement : fiches validées après confirmation de chiffres inhabituels (comptées)
+  return '<details class="carte alerte-incoherence' + (avertissement ? ' a-verifier' : '') + '"><summary><strong>⚠ ' + liste.length + ' fiche' + s +
+    (avertissement ? ' à vérifier</strong> <span class="petit">(chiffres inhabituels confirmés par l\'agent, comptée' + s + ')</span>'
+                   : ' aux chiffres incohérents</strong> <span class="petit">(non comptée' + s + ' dans ce tableau)</span>') + '</summary>' +
+    '<ul class="liste-incoherences">' + liste.map(function (x) {
+      var f = x.fiche;
+      return '<li><strong>' + echapper(f.etabNom) + '</strong> · ' + echapper(libelleService(f)) + ' · ' + dateLisible(f.dateVisite) +
+        ' · ' + echapper(f.agentNom) + '<br><span class="petit">' + x.messages.map(echapper).join('<br>') + '</span></li>';
+    }).join('') + '</ul></details>';
+}
+
 function htmlSuiviAnomalies(a) {
   var r = a.resume;
   // Les incidents récurrents comptent comme des situations ouvertes (et critiques s'ils sont de gravité CRITIQUE)
