@@ -181,6 +181,10 @@ textarea { min-height: 70px; resize: vertical; }
 .etiquette.a_envoyer { color: var(--couleur-attente); }
 .etiquette.brouillon { color: var(--couleur-texte-doux); }
 .etiquette.erreur { color: var(--couleur-erreur); }
+/* Fiches aux chiffres incohérents (contrôles de cohérence) */
+.alerte-incoherence { border-left: 4px solid var(--couleur-erreur); }
+.liste-incoherences { margin: 8px 0 0; padding-left: 18px; }
+.liste-incoherences li { margin-bottom: 8px; }
 
 /* ---------- Détail d'une fiche ---------- */
 .ligne-reponse { padding: 10px 0; border-top: 1px solid var(--couleur-bordure); }
@@ -415,7 +419,9 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .case-etab { display: flex; align-items: center; gap: 10px; font-weight: 400; margin: 0; padding: 8px 0; }
 .case-etab input { width: 22px; height: 22px; margin: 0; flex-shrink: 0; }
 .actions-admin { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--couleur-bordure); display: flex; flex-direction: column; gap: 8px; }
-/* Onglets de la console : Agents | Établissements | Services | Sous-services (v1.19) */
+/* Console : choix de la rubrique (Agents, Établissements... Paramètres) */
+.rubrique-admin { display: block; margin-bottom: 12px; font-weight: 600; }
+/* Ancienne barre d'onglets de la console (v1.19), remplacée par la liste « Rubrique » */
 .onglets-admin { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }   /* sur 2 lignes si l'écran est étroit */
 .onglet-admin { flex-shrink: 0; width: auto; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--couleur-bordure);
   background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-weight: 600; cursor: pointer; }

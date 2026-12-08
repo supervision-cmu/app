@@ -339,7 +339,23 @@ function referentielDemo(action, d) {
       ETABLISSEMENTS: CONFIG_DEMO.etablissements.map(function (e) {
         return { code: e.code, nom: e.nom, district: e.district || '', region: e.region || '', type: e.type || '', services: (e.services || []).slice(), actif: true };
       }),
-      SOUS_SERVICES: []
+      SOUS_SERVICES: [],
+      QUESTIONS: CONFIG_DEMO.questions.map(function (q) {
+        return { code: q.id, service: q.service, sousSection: q.sousSection, ordre: q.ordre, libelle: q.libelle, type: q.type,
+                 choix: (q.choix || []).slice(), obligatoire: q.obligatoire, commentaire: q.commentaire, afficherSi: q.afficherSi,
+                 reponseAttendue: q.reponseAttendue, aide: q.aide, min: q.min === null ? '' : q.min, max: q.max === null ? '' : q.max, actif: true };
+      }),
+      CONTROLES: (CONFIG_DEMO.controles || []).map(function (c) { return { regle: c.regle, message: c.message, actif: true }; }),
+      ALERTES: CONFIG_DEMO.alertes.map(function (a) {
+        return { question: a.question, condition: a.condition, niveau: a.niveau, message: a.message, actif: true, suivi: a.suivi };
+      }),
+      INDICATEURS: CONFIG_DEMO.indicateurs.map(function (i) {
+        return { code: i.id, famille: i.famille, libelle: i.libelle, type: i.type, numerateur: i.numerateur.join('+'),
+                 denominateur: i.denominateur.join('+'), ordre: i.ordre, actif: true };
+      }),
+      PARAMETRES: Object.keys(PARAMETRES_DEMO).map(function (cle) {
+        return { code: cle, valeur: String(CONFIG_DEMO.params[PARAMETRES_DEMO[cle]]), description: '' };
+      })
     };
     (CONFIG_DEMO.sousServices || []).forEach(function (s) {
       var cle = s.fonction + '|' + s.code;
@@ -350,28 +366,49 @@ function referentielDemo(action, d) {
   }
   var type = d.type, lignes = REF_DEMO[type];
   var numeroter = function () { return lignes.map(function (x, i) { return Object.assign({ ligne: i + 2 }, x); }); };
+  var sansCode = type === 'CONTROLES' || type === 'ALERTES';   // lignes repérées par leur contenu
   var cle = function (x) { return type === 'SOUS_SERVICES' ? x.fonction + '|' + x.code : x.code; };
+  var memeLigne = function (a, b) {
+    var net = function (o) { var c = Object.assign({}, o); delete c.ligne; return JSON.stringify(Object.keys(c).sort().map(function (k) { return [k, c[k]]; })); };
+    return !!a && !!b && net(a) === net(b);
+  };
   if (action === 'adminListerReferentiel') return { ok: true, lignes: numeroter() };
 
   if (action === 'adminEnregistrerReferentiel') {
     var v = Object.assign({}, d.valeurs);
-    if (!/^[A-Z0-9_-]{2,20}$/.test(v.code || '')) return { ok: false, erreur: 'Code : de 2 à 20 lettres, chiffres, _ ou -, sans espace ni accent.' };
-    if (!v.nom) return { ok: false, erreur: 'Indiquez le nom.' };
+    var requis = { ETABLISSEMENTS: ['nom'], SERVICES: ['nom'], SOUS_SERVICES: ['nom'], QUESTIONS: ['service', 'libelle'],
+                   CONTROLES: ['regle'], ALERTES: ['question', 'condition', 'message'], INDICATEURS: ['libelle', 'numerateur'], PARAMETRES: [] }[type];
+    if (!sansCode && !/^[A-Z0-9_-]{2,40}$/.test(v.code || '')) return { ok: false, erreur: 'Code : de 2 à 40 lettres, chiffres, _ ou -, sans espace ni accent.' };
+    var manque = requis.filter(function (k) { return !v[k]; })[0];
+    if (manque) return { ok: false, erreur: 'Champ obligatoire : ' + manque + '.' };
     if (type === 'SOUS_SERVICES' && !REF_DEMO.SERVICES.some(function (s) { return s.code === v.fonction; })) return { ok: false, erreur: 'Service inconnu : ' + v.fonction + '.' };
-    v.ordre = v.ordre === '' ? '' : Number(v.ordre);
+    if (type === 'CONTROLES') {
+      var analyse = analyserControleDemo(v.regle);
+      if (analyse) return { ok: false, erreur: 'Règle ' + analyse + '.' };
+    }
+    if (type === 'QUESTIONS' && typeof v.choix === 'string') v.choix = v.choix.split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+    ['ordre', 'min', 'max'].forEach(function (k) { if (k in v) v[k] = v[k] === '' ? '' : Number(v[k]); });
+    if (type === 'QUESTIONS' && (v.type === 'CHOIX' || v.type === 'CHOIX_MULTIPLE') && v.choix.length < 2) {
+      return { ok: false, erreur: 'Une question à choix doit avoir au moins 2 choix (séparés par ;).' };
+    }
+    if (type === 'QUESTIONS' && v.min !== '' && v.max !== '' && v.min > v.max) return { ok: false, erreur: 'Le minimum dépasse le maximum.' };
     var ligne = Number(d.ligne) || 0;
     if (ligne === 0) {
-      if (lignes.some(function (x) { return cle(x) === cle(v); })) return { ok: false, erreur: 'Le code ' + v.code + ' existe déjà' + (type === 'SOUS_SERVICES' ? ' pour ce service' : '') + '.' };
+      if (!sansCode && lignes.some(function (x) { return cle(x) === cle(v); })) return { ok: false, erreur: 'Le code ' + v.code + ' existe déjà' + (type === 'SOUS_SERVICES' ? ' pour ce service' : '') + '.' };
       lignes.push(v);
     } else {
-      if (!lignes[ligne - 2] || cle(lignes[ligne - 2]) !== cle(v)) return { ok: false, erreur: 'L\'onglet a changé entre-temps (ou le code a été modifié). Rechargez la liste.' };
+      var intacte = sansCode ? memeLigne(Object.assign({ ligne: ligne }, lignes[ligne - 2]), d.avant) : (lignes[ligne - 2] && cle(lignes[ligne - 2]) === cle(v));
+      if (!intacte) return { ok: false, erreur: 'L\'onglet a changé entre-temps (ou le code a été modifié). Rechargez la liste.' };
+      if (type === 'QUESTIONS' && lignes[ligne - 2].service !== v.service) return { ok: false, erreur: 'Le service d\'une question ne change pas.' };
       lignes[ligne - 2] = v;
     }
   }
 
   if (action === 'adminSupprimerReferentiel') {
+    if (type === 'PARAMETRES') return { ok: false, erreur: 'Un paramètre ne se supprime pas : modifiez sa valeur.' };
     var x = lignes[d.ligne - 2];
-    if (!x || x.code !== d.cible) return { ok: false, erreur: 'L\'onglet a changé entre-temps. Rechargez la liste.' };
+    var bonneLigne = sansCode ? memeLigne(Object.assign({ ligne: d.ligne }, x), d.avant) : (x && x.code === d.cible);
+    if (!bonneLigne) return { ok: false, erreur: 'L\'onglet a changé entre-temps. Rechargez la liste.' };
     var fiches = toutesLesFiches();
     var usages = [];
     var compter = function (n, nom) { if (n) usages.push(n + ' ' + nom + (n > 1 ? 's' : '')); };
@@ -383,7 +420,12 @@ function referentielDemo(action, d) {
       compter(fiches.filter(function (f) { return f.serviceCode === x.code; }).length, 'fiche');
       compter(CONFIG_DEMO.questions.filter(function (q) { return q.service === x.code; }).length, 'question');
       compter(REF_DEMO.SOUS_SERVICES.filter(function (s) { return s.fonction === x.code; }).length, 'sous-service');
-    } else {
+    } else if (type === 'QUESTIONS') {
+      compter(fiches.filter(function (f) { return f.reponses && f.reponses[x.code]; }).length, 'fiche');
+      compter(REF_DEMO.CONTROLES.filter(function (c) { return c.regle.toUpperCase().replace(/\s+/g, '').split(/<=|>=|<|>|=|\+/).indexOf(x.code) >= 0; }).length, 'contrôle');
+      compter(REF_DEMO.ALERTES.filter(function (a) { return a.question === x.code; }).length, 'alerte');
+      compter(REF_DEMO.INDICATEURS.filter(function (i) { return (i.numerateur + '+' + i.denominateur).split('+').indexOf(x.code) >= 0; }).length, 'indicateur');
+    } else if (type === 'SOUS_SERVICES') {
       compter(fiches.filter(function (f) { return f.serviceCode === x.fonction && f.sousServiceCode === x.code; }).length, 'fiche');
     }
     if (usages.length) return { ok: false, erreur: 'Suppression impossible : utilisé par ' + usages.join(', ') + '. Décochez plutôt « Actif » : il disparaîtra des téléphones sans rien perdre.' };
@@ -403,6 +445,53 @@ function referentielDemo(action, d) {
       CONFIG_DEMO.sousServices.push({ etab: etab, fonction: s.fonction, code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0 });
     });
   });
+  CONFIG_DEMO.questions = actifs('QUESTIONS').sort(parOrdre).map(function (q) {
+    return { id: q.code, service: q.service, sousSection: q.sousSection || '', ordre: Number(q.ordre) || 0, libelle: q.libelle, type: q.type,
+             choix: (q.choix || []).slice(), obligatoire: !!q.obligatoire, commentaire: !!q.commentaire, afficherSi: q.afficherSi || '',
+             reponseAttendue: q.reponseAttendue || '', aide: q.aide || '', min: q.min === '' ? null : q.min, max: q.max === '' ? null : q.max };
+  });
+  CONFIG_DEMO.controles = actifs('CONTROLES').filter(function (c) { return !analyserControleDemo(c.regle); }).map(function (c) {
+    var m = c.regle.toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9_+]+)(<=|>=|<|>|=)([A-Z0-9_+.]+)$/);
+    var nombre = /^\d+(\.\d+)?$/.test(m[3]);
+    return { regle: c.regle, gauche: m[1].split('+').filter(Boolean), operateur: m[2], droite: nombre ? [] : m[3].split('+').filter(Boolean),
+             nombre: nombre ? Number(m[3]) : null, message: c.message || '' };
+  });
+  CONFIG_DEMO.alertes = actifs('ALERTES').map(function (a) {
+    return { question: a.question, condition: a.condition, niveau: a.niveau || 'IMPORTANT', message: a.message, suivi: a.suivi === 'EVENEMENT' ? 'EVENEMENT' : 'ETAT' };
+  });
+  CONFIG_DEMO.indicateurs = actifs('INDICATEURS').sort(parOrdre).map(function (i) {
+    var formule = function (f) { return String(f || '').toUpperCase().split('+').map(function (s) { return s.trim(); }).filter(Boolean); };
+    return { id: i.code, famille: i.famille, libelle: i.libelle, type: i.type, numerateur: formule(i.numerateur), denominateur: formule(i.denominateur), ordre: Number(i.ordre) || 0 };
+  });
+  REF_DEMO.PARAMETRES.forEach(function (p) {
+    var nom = PARAMETRES_DEMO[p.code];
+    if (!nom) return;
+    var avant = CONFIG_DEMO.params[nom];
+    CONFIG_DEMO.params[nom] = typeof avant === 'number' ? Number(p.valeur) || 0 : typeof avant === 'boolean' ? /^(OUI|O|1|VRAI|TRUE)$/i.test(p.valeur) : p.valeur;
+  });
   CONFIG_DEMO.version = 'demo-' + Date.now();
   return { ok: true, lignes: numeroter(), config: JSON.parse(JSON.stringify(CONFIG_DEMO)) };
+}
+
+/** Paramètres de la démonstration : clé de l'onglet Paramètres -> nom dans config.params. */
+var PARAMETRES_DEMO = {
+  NOM_APPLICATION: 'nomApplication', JOURS_HISTORIQUE: 'joursHistorique', MODIFICATION_APRES_ENVOI: 'modificationApresEnvoi',
+  DELAI_MODIFICATION_JOURS: 'delaiModificationJours', CAPTURE_GPS: 'captureGps', RECURRENCE_FENETRE: 'recurrenceFenetre',
+  RECURRENCE_SEUIL: 'recurrenceSeuil', DELAI_RESOLUTION_JOURS: 'delaiResolutionJours'
+};
+
+/** Même analyse que analyserControle du serveur : '' si la règle est bonne, sinon la raison. */
+function analyserControleDemo(regle) {
+  var parId = {};
+  REF_DEMO.QUESTIONS.forEach(function (q) { parId[q.code] = q; });
+  var m = String(regle).toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9_+]+)(<=|>=|<|>|=)([A-Z0-9_+.]+)$/);
+  if (!m) return 'illisible (exemple : U5 <= U4)';
+  var ids = m[1].split('+').concat(/^\d+(\.\d+)?$/.test(m[3]) ? [] : m[3].split('+')).filter(Boolean);
+  var inconnues = ids.filter(function (id) { return !parId[id]; });
+  if (inconnues.length) return 'question inconnue ou inactive : ' + inconnues.join(', ');
+  var sans = ids.filter(function (id) { return parId[id].type !== 'NOMBRE' && parId[id].type !== 'OUI_NON_NOMBRE'; });
+  if (sans.length) return 'question sans nombre : ' + sans.join(', ');
+  var services = ids.map(function (id) { return parId[id].service; }).filter(function (s, i, t) { return t.indexOf(s) === i; });
+  if (services.length > 1) return 'questions de services différents (' + services.join(', ') + ')';
+  return '';
 }

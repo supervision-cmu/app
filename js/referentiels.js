@@ -1,6 +1,7 @@
 /*
   =====================================================================
-  CONSOLE D'ADMINISTRATION : ÉTABLISSEMENTS, SERVICES, SOUS-SERVICES
+  CONSOLE D'ADMINISTRATION : ÉTABLISSEMENTS, SERVICES, SOUS-SERVICES,
+  QUESTIONS, CONTRÔLES, ALERTES, INDICATEURS, PARAMÈTRES
   =====================================================================
   - Onglets en haut de la console : Agents | Établissements | Services | Sous-services.
   - Ajouter, modifier, désactiver, supprimer une ligne des onglets du même nom du Google Sheet.
@@ -8,27 +9,123 @@
   - Le serveur refuse de supprimer ce qui est utilisé : on DÉSACTIVE alors (case « Actif »).
   - Après chaque modification, le serveur renvoie la nouvelle configuration : l'écran « Ma visite »
     de l'administrateur est à jour tout de suite ; les autres téléphones à leur prochaine synchronisation.
-  - Les questions d'un service restent dans l'onglet Questions du Sheet.
+  - Les cinq derniers onglets sont décrits par REF_ADMIN[type].champs : un seul formulaire les dessine tous
+    (ouvrirFicheGenerique). Les trois premiers gardent leur formulaire propre (cases à cocher).
   =====================================================================
 */
 
 var adminOnglet = 'AGENTS';   // onglet affiché dans la console
 var adminRef = {};            // adminRef.SERVICES = lignes reçues du serveur (actives ou non)
 
+var adminFiltreService = '';   // onglet Questions : service affiché ('' = tous)
+
+var TYPES_QUESTION_ADMIN = [['OUI_NON', 'Oui / Non'], ['OUI_NON_NOMBRE', 'Oui / Non + nombre'], ['NOMBRE', 'Nombre'],
+  ['TEXTE', 'Texte court'], ['TEXTE_LONG', 'Texte long'], ['CHOIX', 'Choix unique'], ['CHOIX_MULTIPLE', 'Choix multiple'], ['DATE', 'Date']];
+
+/**
+ * Chaque onglet de la console. besoin : onglets à charger pour l'afficher (listes de choix, noms).
+ * Pour les onglets à formulaire générique : champs = [{ nom, libelle, genre, options, aide, fige, obligatoire }]
+ *   genre : texte, texteLong, nombre, case, choix, service, question ; fige = non modifiable après la création.
+ */
 var REF_ADMIN = {
-  ETABLISSEMENTS: { titre: 'Établissements', un: 'un établissement', nouveau: 'Nouvel établissement' },
-  SERVICES: { titre: 'Services', un: 'un service', nouveau: 'Nouveau service' },
-  SOUS_SERVICES: { titre: 'Sous-services', un: 'un sous-service', nouveau: 'Nouveau sous-service' }
+  ETABLISSEMENTS: { titre: 'Établissements', nouveau: 'Nouvel établissement', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
+  SERVICES: { titre: 'Services', nouveau: 'Nouveau service', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
+  SOUS_SERVICES: { titre: 'Sous-services', nouveau: 'Nouveau sous-service', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
+  QUESTIONS: {
+    titre: 'Questions', nouveau: 'Nouvelle question', besoin: ['SERVICES', 'QUESTIONS'],
+    aide: 'La grille de chaque service, dans l\'ordre où l\'agent la remplit. Les questions qui se suivent avec la même sous-section forment une section de la fiche.',
+    titreLigne: function (x) { return x.libelle; },
+    detail: function (x) {
+      return [x.code, nomServiceRef(x.service), x.sousSection, libelleDe(TYPES_QUESTION_ADMIN, x.type), x.obligatoire ? 'obligatoire' : '']
+        .filter(Boolean).join(' · ');
+    },
+    champs: [
+      { nom: 'service', libelle: 'Service', genre: 'service', fige: true, obligatoire: true },
+      { nom: 'libelle', libelle: 'Question', genre: 'texteLong', obligatoire: true },
+      { nom: 'code', libelle: 'Identifiant', genre: 'code', fige: true, aide: 'Proposé d\'après le service (ex. U14) ; il ne pourra plus être changé.' },
+      { nom: 'sousSection', libelle: 'Sous-section', genre: 'texte', aide: 'Les questions qui se suivent avec la même sous-section forment une section.', suggestions: 'sousSections' },
+      { nom: 'ordre', libelle: 'Ordre', genre: 'nombre' },
+      { nom: 'type', libelle: 'Type de réponse', genre: 'choix', options: TYPES_QUESTION_ADMIN },
+      { nom: 'choix', libelle: 'Choix proposés', genre: 'texte', aide: 'Pour un choix unique ou multiple : séparés par ; (ex. Agents insuffisants;Internet défaillant;Autre).' },
+      { nom: 'obligatoire', libelle: 'Réponse obligatoire', genre: 'case' },
+      { nom: 'commentaire', libelle: 'Commentaire autorisé', genre: 'case' },
+      { nom: 'afficherSi', libelle: 'Afficher si', genre: 'texte', aide: 'Vide = toujours. Exemple : Q3=OUI (la question n\'apparaît que si Q3 vaut OUI).' },
+      { nom: 'reponseAttendue', libelle: 'Réponse attendue', genre: 'choix', options: [['', '—'], ['OUI', 'OUI'], ['NON', 'NON']], aide: 'Sert au taux de conformité.' },
+      { nom: 'aide', libelle: 'Aide affichée sous la question', genre: 'texte' },
+      { nom: 'min', libelle: 'Minimum', genre: 'nombre' },
+      { nom: 'max', libelle: 'Maximum', genre: 'nombre' }
+    ]
+  },
+  CONTROLES: {
+    titre: 'Contrôles', nouveau: 'Nouveau contrôle', besoin: ['SERVICES', 'QUESTIONS', 'CONTROLES'],
+    aide: 'Cohérence entre les réponses d\'une même fiche. Une fiche qui ne respecte pas un contrôle ne peut pas être validée.',
+    titreLigne: function (x) { return x.regle; },
+    detail: function (x) { return x.message || 'message automatique'; },
+    champs: [
+      { nom: 'regle', libelle: 'Règle', genre: 'texte', obligatoire: true,
+        aide: 'Ex. U5 <= U4 ou U12 + U13 <= U5. Comparaisons : <= < >= > =. Questions chiffrées d\'un même service.' },
+      { nom: 'message', libelle: 'Message', genre: 'texte', aide: 'Vide = message automatique avec les valeurs saisies.' }
+    ]
+  },
+  ALERTES: {
+    titre: 'Alertes', nouveau: 'Nouvelle alerte', besoin: ['SERVICES', 'QUESTIONS', 'ALERTES'],
+    aide: 'Ce qui doit attirer l\'attention au tableau de bord.',
+    titreLigne: function (x) { return x.message; },
+    detail: function (x) { return [x.question + ' ' + x.condition, x.niveau, x.suivi === 'EVENEMENT' ? 'événement' : 'état'].join(' · '); },
+    champs: [
+      { nom: 'question', libelle: 'Question', genre: 'question', obligatoire: true, extra: [['VISITE', 'VISITE (jours sans visite)'], ['SYNCHRO', 'SYNCHRO (jours sans synchronisation)']] },
+      { nom: 'condition', libelle: 'Condition', genre: 'texte', obligatoire: true, aide: 'Ex. =NON, !=OUI, >0, >30.' },
+      { nom: 'niveau', libelle: 'Niveau', genre: 'choix', options: [['CRITIQUE', 'Critique'], ['IMPORTANT', 'Important'], ['INFO', 'À suivre']] },
+      { nom: 'message', libelle: 'Message', genre: 'texte', obligatoire: true },
+      { nom: 'suivi', libelle: 'Suivi', genre: 'choix', options: [['ETAT', 'État (résolu quand une visite suivante le voit corrigé)'], ['EVENEMENT', 'Événement (chaque constat compte)']] }
+    ]
+  },
+  INDICATEURS: {
+    titre: 'Indicateurs', nouveau: 'Nouvel indicateur', besoin: ['SERVICES', 'QUESTIONS', 'INDICATEURS'],
+    aide: 'Les chiffres du tableau de bord. Numérateur et dénominateur : identifiants de questions, additionnés avec +.',
+    titreLigne: function (x) { return x.libelle; },
+    detail: function (x) { return [x.code, x.famille, x.type, x.numerateur + (x.denominateur ? ' / ' + x.denominateur : '')].filter(Boolean).join(' · '); },
+    champs: [
+      { nom: 'libelle', libelle: 'Libellé', genre: 'texte', obligatoire: true },
+      { nom: 'code', libelle: 'Identifiant', genre: 'code', fige: true },
+      { nom: 'famille', libelle: 'Famille (titre du groupe)', genre: 'texte', suggestions: 'familles' },
+      { nom: 'type', libelle: 'Type', genre: 'choix', options: [['RATIO', 'Ratio (numérateur / dénominateur)'], ['TOTAL', 'Total'], ['ETAT', 'État (part de OUI)']] },
+      { nom: 'numerateur', libelle: 'Numérateur', genre: 'texte', obligatoire: true, aide: 'Ex. U12+U13' },
+      { nom: 'denominateur', libelle: 'Dénominateur', genre: 'texte', aide: 'Obligatoire pour un ratio.' },
+      { nom: 'ordre', libelle: 'Ordre', genre: 'nombre' }
+    ]
+  },
+  PARAMETRES: {
+    titre: 'Paramètres', besoin: ['PARAMETRES'], sansAjout: true, sansSuppression: true, sansActif: true,
+    aide: 'Réglages généraux de l\'application. Seule la valeur se modifie.',
+    titreLigne: function (x) { return x.code + ' = ' + x.valeur; },
+    detail: function (x) { return x.description; },
+    champs: [
+      { nom: 'code', libelle: 'Paramètre', genre: 'code', fige: true },
+      { nom: 'valeur', libelle: 'Valeur', genre: 'texte' },
+      { nom: 'description', libelle: 'Description', genre: 'texte' }
+    ]
+  }
 };
 
-/** Barre d'onglets de la console. */
+/** Libellé d'une valeur dans une liste [[valeur, libellé]]. */
+function libelleDe(options, valeur) {
+  var o = options.filter(function (x) { return x[0] === valeur; })[0];
+  return o ? o[1] : valeur;
+}
+
+/** Choix de la rubrique : une liste déroulante (9 rubriques ne tiennent pas en onglets sur un téléphone). */
 function htmlOngletsAdmin() {
-  var onglets = [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['SERVICES', 'Services'], ['SOUS_SERVICES', 'Sous-services']];
-  return '<div class="onglets-admin" role="tablist">' + onglets.map(function (o) {
-    var actif = o[0] === adminOnglet;
-    return '<button role="tab" aria-selected="' + actif + '" class="onglet-admin' + (actif ? ' actif' : '') + '" ' +
-      'onclick="changerOngletAdmin(\'' + o[0] + '\')">' + o[1] + '</button>';
-  }).join('') + '</div>';
+  var groupes = [
+    ['Organisation', [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['SERVICES', 'Services'], ['SOUS_SERVICES', 'Sous-services']]],
+    ['Formulaire et tableau de bord', [['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'], ['INDICATEURS', 'Indicateurs'], ['PARAMETRES', 'Paramètres']]]
+  ];
+  return '<label class="rubrique-admin">Rubrique <select id="rubrique-admin" onchange="changerOngletAdmin(this.value)">' +
+    groupes.map(function (g) {
+      return '<optgroup label="' + g[0] + '">' + g[1].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === adminOnglet ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('') + '</select></label>';
 }
 
 function changerOngletAdmin(onglet) {
@@ -37,11 +134,12 @@ function changerOngletAdmin(onglet) {
   if (onglet === 'AGENTS') chargerAgentsAdmin(); else dessinerReferentiel();
 }
 
-/** Charge les trois onglets en une fois (les formulaires ont besoin des trois). */
+/** Charge les onglets dont la rubrique a besoin et qui ne sont pas encore chargés (en parallèle). */
 async function chargerReferentiels() {
+  var types = REF_ADMIN[adminOnglet].besoin.filter(function (t) { return !adminRef[t]; });
+  if (types.length === 0) return true;
   document.getElementById('contenu-admin').innerHTML = htmlOngletsAdmin() + '<p class="petit">Chargement…</p>';
   try {
-    var types = Object.keys(REF_ADMIN);
     var reponses = await Promise.all(types.map(function (t) { return appelAdmin('adminListerReferentiel', { type: t }); }));
     for (var i = 0; i < types.length; i++) {
       if (!reponses[i].ok) { afficherErreurAdmin(reponses[i].erreur); return false; }
@@ -62,19 +160,25 @@ function nomServiceRef(code) { var s = refParCode('SERVICES', code); return s ? 
 function nomEtabRef(code) { var e = refParCode('ETABLISSEMENTS', code); return e ? e.nom : code; }
 function listeDeNoms(codes, nommer, siVide) { return codes.length ? codes.map(nommer).join(', ') : siVide; }
 
-/** Ordre d'affichage : services par Ordre ; sous-services par service puis Ordre ; établissements par nom. */
+/**
+ * Ordre d'affichage : services, questions, indicateurs par Ordre ; sous-services et questions par service puis Ordre ;
+ * établissements par nom ; contrôles, alertes et paramètres dans l'ordre du Sheet.
+ */
 function lignesTrieesRef(type) {
   var ordreService = function (code) { var s = refParCode('SERVICES', code); return s ? Number(s.ordre) || 0 : 999; };
   return (adminRef[type] || []).slice().sort(function (a, b) {
-    if (a.actif !== b.actif) return a.actif ? -1 : 1;   // les actifs d'abord
+    if (a.actif !== b.actif) return a.actif === false ? 1 : -1;   // les actifs d'abord
     if (type === 'ETABLISSEMENTS') return a.nom.localeCompare(b.nom, 'fr');
+    if (type === 'CONTROLES' || type === 'ALERTES' || type === 'PARAMETRES') return a.ligne - b.ligne;
     if (type === 'SOUS_SERVICES' && a.fonction !== b.fonction) return ordreService(a.fonction) - ordreService(b.fonction);
+    if (type === 'QUESTIONS' && a.service !== b.service) return ordreService(a.service) - ordreService(b.service);
     return (Number(a.ordre) || 0) - (Number(b.ordre) || 0);
   });
 }
 
 /** Détail affiché sous le nom, dans la liste. */
 function detailRef(type, x) {
+  if (REF_ADMIN[type].detail) return REF_ADMIN[type].detail(x);
   var config = configuration();
   if (type === 'ETABLISSEMENTS') {
     return [x.code, x.district, x.region, x.type].filter(Boolean).join(' · ') + ' · ' +
@@ -91,11 +195,21 @@ function detailRef(type, x) {
 
 /** Liste d'un onglet. */
 async function dessinerReferentiel() {
-  if (!adminRef.SERVICES && !(await chargerReferentiels())) return;
+  if (!(await chargerReferentiels())) return;   // ne charge que ce qui manque à cette rubrique
   var type = adminOnglet;
+  var def = REF_ADMIN[type];
   var lignes = lignesTrieesRef(type);
-  var actifs = lignes.filter(function (x) { return x.actif; }).length;
-  var aide = {
+  // Questions : un service à la fois (une grille peut compter des dizaines de questions)
+  var filtreQuestions = '';
+  if (type === 'QUESTIONS') {
+    filtreQuestions = '<label>Service <select id="filtre-questions-service" onchange="adminFiltreService = this.value; dessinerReferentiel()">' +
+      '<option value="">Tous les services</option>' + lignesTrieesRef('SERVICES').map(function (s) {
+        return '<option value="' + echapper(s.code) + '"' + (s.code === adminFiltreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+      }).join('') + '</select></label>';
+    if (adminFiltreService) lignes = lignes.filter(function (x) { return x.service === adminFiltreService; });
+  }
+  var actifs = lignes.filter(function (x) { return x.actif !== false; }).length;
+  var aide = def.aide || {
     ETABLISSEMENTS: 'Les agents et les sous-services s\'y rattachent par le code.',
     SERVICES: 'Les questions d\'un service se règlent dans l\'onglet Questions du Google Sheet (colonne Service = code du service).',
     SOUS_SERVICES: 'Un service sans sous-service reste une seule tuile dans « Ma visite ». Un sous-service reprend les questions de son service.'
@@ -103,13 +217,16 @@ async function dessinerReferentiel() {
   document.getElementById('contenu-admin').innerHTML =
     htmlOngletsAdmin() +
     '<div class="carte">' +
-    '  <div class="entete-admin"><h2>' + REF_ADMIN[type].titre + '</h2>' +
-    '    <button class="bouton bouton-principal bouton-ajout" onclick="ouvrirFicheReferentiel(0)">＋ Ajouter</button></div>' +
-    '  <p class="petit">' + actifs + ' actif' + (actifs > 1 ? 's' : '') + ' · ' + (lignes.length - actifs) + ' inactif' + (lignes.length - actifs > 1 ? 's' : '') + '</p>' +
+    '  <div class="entete-admin"><h2>' + def.titre + '</h2>' +
+    (def.sansAjout ? '' : '    <button class="bouton bouton-principal bouton-ajout" onclick="ouvrirFicheReferentiel(0)">＋ Ajouter</button>') + '</div>' +
+    filtreQuestions +
+    (def.sansActif ? '' : '  <p class="petit">' + actifs + ' actif' + (actifs > 1 ? 's' : '') + ' · ' + (lignes.length - actifs) + ' inactif' + (lignes.length - actifs > 1 ? 's' : '') + '</p>') +
     '  <p class="petit">' + aide + '</p>' +
     '  <ul class="liste-agents">' + (lignes.length === 0 ? '<li class="petit">Aucune ligne pour l\'instant.</li>' : lignes.map(function (x) {
-      return '<li><button class="ligne-agent' + (x.actif ? '' : ' inactif') + '" onclick="ouvrirFicheReferentiel(' + x.ligne + ')">' +
-        '<strong>' + echapper(x.nom || '(sans nom)') + '</strong> ' + (x.actif ? '' : '<span class="badge-agent">Inactif</span> ') +
+      var inactif = x.actif === false;
+      var titre = def.titreLigne ? def.titreLigne(x) : x.nom;
+      return '<li><button class="ligne-agent' + (inactif ? ' inactif' : '') + '" onclick="ouvrirFicheReferentiel(' + x.ligne + ')">' +
+        '<strong>' + echapper(titre || '(sans nom)') + '</strong> ' + (inactif ? '<span class="badge-agent">Inactif</span> ' : '') +
         '<span class="petit">' + echapper(detailRef(type, x)) + '</span></button></li>';
     }).join('')) + '</ul>' +
     '</div>';
@@ -136,6 +253,7 @@ function codeDepuisNom(nom) {
 /** Formulaire : ligne 0 = nouvelle ligne. */
 function ouvrirFicheReferentiel(ligne) {
   var type = adminOnglet;
+  if (REF_ADMIN[type].champs) { ouvrirFicheGenerique(ligne); return; }
   var nouveau = !ligne;
   var x = nouveau
     ? { ligne: 0, code: '', nom: '', district: '', region: '', type: '', services: [], ordre: '', description: '', fonction: '', etablissements: [], actif: true }
@@ -201,6 +319,7 @@ function proposerCodeRef(nom) {
 async function enregistrerReferentielAdmin(evenement) {
   evenement.preventDefault();
   var type = adminOnglet;
+  if (REF_ADMIN[type].champs) { enregistrerFicheGenerique(evenement); return; }
   var formulaire = evenement.target;
   var zoneMessage = document.getElementById('message-admin');
   var bouton = document.getElementById('bouton-admin');
@@ -233,11 +352,13 @@ async function enregistrerReferentielAdmin(evenement) {
 async function supprimerReferentielAdmin(ligne) {
   var type = adminOnglet;
   var x = (adminRef[type] || []).filter(function (y) { return y.ligne === ligne; })[0];
-  if (!x || !confirm('Supprimer définitivement « ' + x.nom + ' » (' + x.code + ') ?')) return;
+  if (!x) return;
+  var titre = REF_ADMIN[type].titreLigne ? REF_ADMIN[type].titreLigne(x) : x.nom + ' » (' + x.code + ')';
+  if (!confirm('Supprimer définitivement « ' + titre + (REF_ADMIN[type].titreLigne ? ' »' : '') + ' ?')) return;
   var zoneMessage = document.getElementById('message-admin');
   try {
     // « cible » et non « code » : « code » porte déjà le code de l'administrateur (sa session), voir appelAdmin
-    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code, fonction: x.fonction || '' });
+    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code || '', fonction: x.fonction || '', avant: x });
     if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
     appliquerReponseReferentiel(type, reponse);
     afficherMessage('Supprimé ✔');
@@ -251,4 +372,155 @@ function appliquerReponseReferentiel(type, reponse) {
   adminRef[type] = reponse.lignes;
   if (reponse.config) ecrireLocal('config', reponse.config);
   dessinerReferentiel();
+}
+
+/* ---------------------------------------------------------------------
+ *  FORMULAIRE GÉNÉRIQUE (Questions, Contrôles, Alertes, Indicateurs, Paramètres)
+ * --------------------------------------------------------------------- */
+
+/** Suggestions d'un champ texte (liste proposée pendant la saisie). */
+function suggestionsRef(sorte, x) {
+  if (sorte === 'sousSections') {
+    return (adminRef.QUESTIONS || []).filter(function (q) { return q.service === x.service && q.sousSection; })
+      .map(function (q) { return q.sousSection; });
+  }
+  if (sorte === 'familles') return (adminRef.INDICATEURS || []).map(function (i) { return i.famille; });
+  return [];
+}
+
+/** Un champ du formulaire générique. */
+function htmlChampGenerique(c, x, nouveau) {
+  var id = 'ref-' + c.nom;
+  var valeur = x[c.nom] === undefined || x[c.nom] === null ? '' : x[c.nom];
+  var fige = c.fige && !nouveau;
+  var aide = c.aide ? '<span class="petit">' + echapper(c.aide) + '</span>' : '';
+  var options = function (liste) {
+    return liste.map(function (o) {
+      return '<option value="' + echapper(o[0]) + '"' + (o[0] === valeur ? ' selected' : '') + '>' + echapper(o[1]) + '</option>';
+    }).join('');
+  };
+  switch (c.genre) {
+    case 'case':
+      return '<label class="case-etab"><input type="checkbox" id="' + id + '"' + (valeur === true ? ' checked' : '') + '> ' + c.libelle + '</label>';
+    case 'texteLong':
+      return '<label>' + c.libelle + '<textarea id="' + id + '" rows="3" maxlength="500"' + (c.obligatoire ? ' required' : '') + '>' +
+        echapper(valeur) + '</textarea>' + aide + '</label>';
+    case 'choix':
+      return '<label>' + c.libelle + '<select id="' + id + '">' + options(c.options) + '</select>' + aide + '</label>';
+    case 'service':
+      return '<label>' + c.libelle + '<select id="' + id + '"' + (fige ? ' disabled' : ' required') +
+        (nouveau && c.nom === 'service' ? ' onchange="proposerCodeQuestion()"' : '') + '><option value="">— Choisir —</option>' +
+        options(lignesTrieesRef('SERVICES').map(function (s) { return [s.code, s.nom + (s.actif ? '' : ' (inactif)')]; })) + '</select>' + aide + '</label>';
+    case 'question':
+      return '<label>' + c.libelle + '<select id="' + id + '" required><option value="">— Choisir —</option>' +
+        options((c.extra || []).concat(lignesTrieesRef('QUESTIONS').map(function (q) {
+          return [q.code, q.code + ' · ' + (q.libelle.length > 60 ? q.libelle.substring(0, 57) + '…' : q.libelle)];
+        }))) + '</select>' + aide + '</label>';
+    case 'code':
+      return '<label>' + c.libelle + '<input id="' + id + '" value="' + echapper(valeur) + '" ' +
+        (fige ? 'readonly' : 'required maxlength="40" autocapitalize="characters" oninput="this.dataset.touche = 1"') + '>' + aide + '</label>';
+    default:
+      var liste = c.suggestions ? suggestionsRef(c.suggestions, x).filter(function (s, i, t) { return t.indexOf(s) === i; }) : [];
+      return '<label>' + c.libelle + '<input id="' + id + '" value="' + echapper(valeur) + '"' +
+        (c.genre === 'nombre' ? ' type="number" step="any"' : ' maxlength="500"') + (c.obligatoire ? ' required' : '') +
+        (liste.length ? ' list="liste-' + id + '"' : '') + '>' +
+        (liste.length ? '<datalist id="liste-' + id + '">' + liste.map(function (s) { return '<option value="' + echapper(s) + '">'; }).join('') + '</datalist>' : '') +
+        aide + '</label>';
+  }
+}
+
+/** Formulaire d'une ligne (ligne 0 = nouvelle). */
+function ouvrirFicheGenerique(ligne) {
+  var type = adminOnglet;
+  var def = REF_ADMIN[type];
+  var nouveau = !ligne;
+  var x = nouveau ? { actif: true, type: type === 'QUESTIONS' ? 'OUI_NON' : (type === 'INDICATEURS' ? 'RATIO' : ''),
+                      niveau: 'IMPORTANT', suivi: 'ETAT', service: adminFiltreService }
+                  : (adminRef[type] || []).filter(function (y) { return y.ligne === ligne; })[0];
+  if (!x) return;
+  // Les choix d'une question sont une liste : on les montre séparés par ;
+  var affiche = Object.assign({}, x, { choix: Array.isArray(x.choix) ? x.choix.join(';') : (x.choix || '') });
+  var titre = nouveau ? def.nouveau : (def.titreLigne ? def.titreLigne(x) : x.code);
+  document.getElementById('contenu-admin').innerHTML =
+    htmlOngletsAdmin() +
+    '<div class="carte">' +
+    '  <button class="bouton bouton-clair" onclick="dessinerReferentiel()">← ' + def.titre + '</button>' +
+    '  <h2>' + echapper(titre) + '</h2>' +
+    '  <form onsubmit="enregistrerReferentielAdmin(event)" data-ligne="' + (x.ligne || 0) + '">' +
+    def.champs.map(function (c) { return htmlChampGenerique(c, affiche, nouveau); }).join('') +
+    (def.sansActif ? '' : '<label class="case-etab"><input type="checkbox" id="ref-actif"' + (x.actif !== false ? ' checked' : '') + '> ' +
+      'Actif <span class="petit">(décocher pour le retirer des téléphones sans rien effacer)</span></label>') +
+    '    <p id="message-admin" class="message-erreur"></p>' +
+    '    <button class="bouton bouton-principal" type="submit" id="bouton-admin">' + (nouveau ? 'Ajouter' : 'Enregistrer') + '</button>' +
+    '  </form>' +
+    (nouveau || def.sansSuppression ? '' :
+      '  <div class="actions-admin">' +
+      '    <button class="bouton bouton-danger" onclick="supprimerReferentielAdmin(' + x.ligne + ')">🗑 Supprimer</button>' +
+      '    <p class="petit">Refusé s\'il est utilisé ailleurs (fiches, contrôles, alertes…) : décochez alors « Actif ».</p>' +
+      '  </div>') +
+    '</div>';
+  if (nouveau && type === 'QUESTIONS') proposerCodeQuestion();
+  if (nouveau && type === 'INDICATEURS') {
+    document.getElementById('ref-libelle').addEventListener('input', function () {
+      var code = document.getElementById('ref-code');
+      if (!code.dataset.touche) code.value = codeDepuisNom(this.value);
+    });
+  }
+  window.scrollTo(0, 0);
+}
+
+/**
+ * Nouvelle question : identifiant proposé d'après les questions du service choisi
+ * (même lettre, numéro suivant : U13 -> U14). Pas de proposition si l'identifiant a été tapé à la main.
+ */
+function proposerCodeQuestion() {
+  var code = document.getElementById('ref-code');
+  var service = document.getElementById('ref-service').value;
+  if (!code || code.dataset.touche || !service) return;
+  var prefixe = '', plusGrand = 0;
+  (adminRef.QUESTIONS || []).filter(function (q) { return q.service === service; }).forEach(function (q) {
+    var m = q.code.match(/^([A-Z_]+)(\d+)$/);
+    if (!m) return;
+    prefixe = prefixe || m[1];
+    if (m[1] === prefixe) plusGrand = Math.max(plusGrand, Number(m[2]));
+  });
+  if (!prefixe) prefixe = service.charAt(0);
+  var propose = prefixe + (plusGrand + 1);
+  while ((adminRef.QUESTIONS || []).some(function (q) { return q.code === propose; })) propose = prefixe + (++plusGrand + 1);
+  code.value = propose;
+  var ordre = document.getElementById('ref-ordre');
+  if (ordre && ordre.value === '') {
+    var ordres = (adminRef.QUESTIONS || []).filter(function (q) { return q.service === service; }).map(function (q) { return Number(q.ordre) || 0; });
+    ordre.value = ordres.length ? Math.max.apply(null, ordres) + 1 : 1;
+  }
+}
+
+/** Enregistrement du formulaire générique. */
+async function enregistrerFicheGenerique(evenement) {
+  var type = adminOnglet;
+  var def = REF_ADMIN[type];
+  var formulaire = evenement.target;
+  var zoneMessage = document.getElementById('message-admin');
+  var bouton = document.getElementById('bouton-admin');
+  var ligne = Number(formulaire.getAttribute('data-ligne')) || 0;
+  var avant = ligne ? (adminRef[type] || []).filter(function (y) { return y.ligne === ligne; })[0] : null;
+  var valeurs = {};
+  def.champs.forEach(function (c) {
+    var e = document.getElementById('ref-' + c.nom);
+    valeurs[c.nom] = c.genre === 'case' ? e.checked : e.value.trim();
+  });
+  if (!def.sansActif) valeurs.actif = document.getElementById('ref-actif').checked;
+  else if (avant) valeurs.actif = avant.actif;
+  bouton.disabled = true;
+  try {
+    // « avant » : la ligne telle qu'affichée. Le serveur refuse d'écrire si elle a changé entre-temps.
+    var reponse = await appelAdmin('adminEnregistrerReferentiel', { type: type, ligne: ligne, valeurs: valeurs, avant: avant });
+    if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
+    appliquerReponseReferentiel(type, reponse);
+    afficherMessage('Enregistré ✔');
+  } catch (erreur) {
+    zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
+  } finally {
+    bouton.disabled = false;
+  }
 }
