@@ -90,6 +90,10 @@ function afficherEcranChoix() {
   afficherServices();
 }
 
+/** Icône de la pastille du type de service (une croix de soins dans un cercle). */
+var ICONE_TYPE_SERVICE = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>' +
+  '<path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
+
 /** Bouton « Changer » : montre ou cache le choix de l'établissement et de la date. */
 function basculerChangerVisite() {
   var zone = document.getElementById('zone-changer');
@@ -120,10 +124,17 @@ function afficherServices() {
   var affiches = etats.filter(function (e) { return correspondARecherche(e.poste, rechercheService); });
   var agent = agentConnecte() || {};   // son service par défaut est détaché en haut (voir estServiceParDefaut)
 
+  // Le type de service de la visite, en pastille sous l'établissement : le compteur « N services sur M »
+  // porte sur lui. Toucher la pastille ouvre « Changer » (même effet que le bouton).
+  var typeChoisi = choixTypeService ? trouver(configuration().typesService, 'code', choixTypeService) : null;
+  var pastilleType = '<button class="pastille-type-service' + (typeChoisi ? '' : ' tous') + '" onclick="basculerChangerVisite()" ' +
+    'aria-label="Type de service : ' + echapper(typeChoisi ? typeChoisi.nom : 'tous') + '. Changer">' + ICONE_TYPE_SERVICE +
+    '<span>' + echapper(typeChoisi ? typeChoisi.nom : 'Tous les types de service') + '</span></button>';
+
   remplacerContenu(carte,
     '<div class="ligne-visite">' +
     '  <div><span class="surtitre">' + (choixDate === aujourdhui() ? 'Visite en cours' : 'Visite du ' + dateLisible(choixDate)) + '</span>' +
-    '  <strong>' + echapper(etab.nom) + '</strong></div>' +
+    '  <strong>' + echapper(etab.nom) + '</strong>' + pastilleType + '</div>' +
     '  <button class="bouton bouton-clair" onclick="basculerChangerVisite()">Changer</button>' +
     '</div>' +
     '<div class="ligne-visite petit"><span>' + faits + ' service' + (faits > 1 ? 's' : '') + ' sur ' + postes.length + ' fait' + (faits > 1 ? 's' : '') + '</span>' +
