@@ -11,6 +11,13 @@
     2. en même temps, si Internet est là, on télécharge la version à jour
        et on remplace la copie : la nouvelle version sera utilisée au
        prochain lancement de l'application.
+    3. quand une nouvelle version est publiée (NOM_CACHE change), l'application
+       le voit (app.js vérifie au retour sur l'application et toutes les 30 min),
+       télécharge tous les fichiers puis affiche « Nouvelle version disponible ».
+
+  Les fichiers sont toujours demandés au SERVEUR (« cache: 'reload' » / « 'no-cache' ») :
+  GitHub Pages autorise le navigateur à garder une copie 10 minutes, ce qui
+  pouvait faire installer une nouvelle version avec d'anciens fichiers.
 
   Les échanges avec le Google Sheet (requêtes POST vers script.google.com)
   ne passent PAS par ce cache.
@@ -20,7 +27,7 @@
   =====================================================================
 */
 
-var NOM_CACHE = 'saisie-terrain-v1.43';
+var NOM_CACHE = 'saisie-terrain-v1.44';
 
 var FICHIERS = [
   './',
@@ -50,7 +57,10 @@ var FICHIERS = [
 // 1. Installation : on met tous les fichiers en cache
 self.addEventListener('install', function (evenement) {
   evenement.waitUntil(
-    caches.open(NOM_CACHE).then(function (cache) { return cache.addAll(FICHIERS); })
+    caches.open(NOM_CACHE).then(function (cache) {
+      // cache: 'reload' : fichiers demandés au serveur, jamais à la mémoire du navigateur
+      return cache.addAll(FICHIERS.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+    })
   );
   self.skipWaiting(); // la nouvelle version prend la main sans attendre
 });
@@ -80,7 +90,8 @@ self.addEventListener('fetch', function (evenement) {
     caches.open(NOM_CACHE).then(function (cache) {
       return cache.match(requete, { ignoreSearch: true }).then(function (copieEnCache) {
         // Téléchargement de la version à jour (en arrière-plan)
-        var telechargement = fetch(requete).then(function (reponseReseau) {
+        // 'no-cache' : le navigateur demande au serveur si le fichier a changé (réponse courte s'il n'a pas changé)
+        var telechargement = fetch(requete, { cache: 'no-cache' }).then(function (reponseReseau) {
           if (reponseReseau.ok) cache.put(requete, reponseReseau.clone());
           return reponseReseau;
         }).catch(function () {

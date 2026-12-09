@@ -274,7 +274,20 @@ function installerApplication() {
 // Le service worker met les fichiers de l'application en mémoire pour un usage hors ligne.
 // (Il ne fonctionne qu'en HTTPS, par exemple sur GitHub Pages.)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js');
+  var avaitUneVersion = !!navigator.serviceWorker.controller;   // faux au tout premier lancement
+  navigator.serviceWorker.register('sw.js').then(function (inscription) {
+    // Le navigateur ne cherche une nouvelle version qu'à l'ouverture d'une page. Une application
+    // laissée ouverte (fréquent sur téléphone) ne la verrait jamais : on vérifie nous-mêmes
+    // à chaque retour sur l'application et toutes les 30 minutes.
+    var verifier = function () { if (navigator.onLine) inscription.update().catch(function () {}); };
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) verifier(); });
+    setInterval(verifier, 30 * 60 * 1000);
+  });
+  // La nouvelle version a pris la main : ses fichiers sont prêts. On propose de recharger, sans le
+  // faire d'office : une fiche en cours de saisie serait perdue.
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (avaitUneVersion) document.getElementById('bandeau-mise-a-jour').hidden = false;
+  });
 }
 
 document.getElementById('bandeau-demo').hidden = !MODE_DEMO;
