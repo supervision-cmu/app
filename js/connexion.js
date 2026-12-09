@@ -68,7 +68,7 @@ function sansEtablissement() {
   return !config || config.etablissements.length === 0;
 }
 
-/** Message affiché à la place des services et du tableau de bord. */
+/** Message affiché à la place des types de service et du tableau de bord. */
 function htmlSansEtablissement() {
   return '<div class="carte"><h2>Aucun établissement</h2>' +
     '<p>Aucun établissement ne vous est attribué : vous ne pouvez ni remplir de fiche, ni suivre un tableau de bord.</p>' +
@@ -183,9 +183,9 @@ function seDeconnecter() {
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
   // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut
-  choixEtablissement = ''; choixFonction = null; choixDate = '';
+  choixEtablissement = ''; choixTypeService = null; choixDate = '';
   filtreService = ''; filtreEtab = []; filtresParDefautPour = '';
-  tdbFiltres.service = ''; tdbFiltres.etab = [];
+  tdbFiltres.typeService = ''; tdbFiltres.etab = [];
   oublierEtatEcran();   // le prochain agent ne retrouve pas l'écran du précédent (app.js)
   effacerLocal('dernierTableau');              // ancienne copie du tableau de bord (versions 1.3)
   effacerGrand('donneesTableau').catch(function () {});   // données du tableau de bord (IndexedDB)

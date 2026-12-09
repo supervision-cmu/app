@@ -18,17 +18,17 @@ var filtresParDefautPour = '';   // code de l'agent pour qui les filtres par dé
 
 /**
  * Filtres par défaut de la liste ET du tableau de bord, une fois par connexion :
- * le sous-service de l'agent s'il est renseigné, sinon son service, sinon SES établissements
+ * le service de l'agent s'il est renseigné, sinon son type de service, sinon SES établissements
  * (liste : 0, 1 ou plusieurs selon le profil ; 0 = administrateur = tous).
  */
 function appliquerFiltresParDefaut() {
   var agent = agentConnecte();
   if (!agent || filtresParDefautPour === agent.code) return;
   filtresParDefautPour = agent.code;
-  var service = agent.fonction ? agent.fonction + (agent.sousService ? '|' + agent.sousService : '') : '';
+  var typeService = agent.typeService ? agent.typeService + (agent.service ? '|' + agent.service : '') : '';
   var config = configuration();
-  var etabs = service ? [] : (agent.etablissements || []).filter(function (c) { return trouver(config.etablissements, 'code', c); });
-  filtreService = tdbFiltres.service = service;
+  var etabs = typeService ? [] : (agent.etablissements || []).filter(function (c) { return trouver(config.etablissements, 'code', c); });
+  filtreService = tdbFiltres.typeService = typeService;
   filtreEtab = etabs;
   tdbFiltres.etab = etabs.slice();   // copie : changer un filtre ne change pas l'autre
 }
@@ -48,7 +48,7 @@ function aUnPerimetre() {
 }
 
 /**
- * PÉRIMÈTRE de l'agent : ses fiches + celles de son ÉTABLISSEMENT, tous services compris,
+ * PÉRIMÈTRE de l'agent : ses fiches + celles de son ÉTABLISSEMENT, tous types de service compris,
  * même saisies par un collègue. Même règle que ficheDansPerimetre() côté serveur (3_API.gs).
  * « strict » = true (tableau de bord) : seulement son établissement.
  */
@@ -79,7 +79,7 @@ function afficherListe() {
   var source = (filtreAuteur === 'perimetre' && aUnPerimetre()) ? fichesDuPerimetre() : fichesVisibles();
   var fiches = source.filter(function (f) {
     if (filtreEtat !== 'toutes' && f.etatEnvoi !== filtreEtat) return false;
-    if (!serviceCorrespond(f, filtreService)) return false;   // fonction ou sous-service
+    if (!serviceCorrespond(f, filtreService)) return false;   // type de service ou service
     if (!etabCorrespond(f.etabCode, filtreEtab)) return false;
     if (recherche) {
       var texte = (f.etabNom + ' ' + libelleService(f) + ' ' + f.agentNom).toLowerCase();
@@ -95,8 +95,8 @@ function afficherListe() {
   });
 
   // 3. Les filtres (en haut de l'écran)
-  var optionsServices = '<option value="">Tous les services</option>';
-  choixDuFiltreService(config).forEach(function (s) {   // fonctions puis leurs sous-services
+  var optionsServices = '<option value="">Tous les types de service</option>';
+  choixDuFiltreService(config).forEach(function (s) {   // fonctions puis leurs services
     optionsServices += '<option value="' + echapper(s.valeur) + '"' + (s.valeur === filtreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
   });
   var html =
@@ -191,7 +191,7 @@ function conformiteDeLaFiche(fiche) {
   var conformes = 0;
   configuration().questions.forEach(function (q) {
     var r = fiche.reponses[q.id];
-    if (q.service === fiche.serviceCode && q.reponseAttendue && r && (r.valeur === 'OUI' || r.valeur === 'NON')) {
+    if (q.typeService === fiche.typeServiceCode && q.reponseAttendue && r && (r.valeur === 'OUI' || r.valeur === 'NON')) {
       total++;
       if (r.valeur === q.reponseAttendue) conformes++;
     }
@@ -223,7 +223,7 @@ function ouvrirDetail(id) {
   var anomalies = {};
   anomaliesDeLaFiche(f, configuration()).forEach(function (a) { anomalies[a.questionId] = a; });
 
-  questionsDuService(f.serviceCode).forEach(function (q) {
+  questionsDuTypeService(f.typeServiceCode).forEach(function (q) {
     var r = f.reponses[q.id];
     if (!r) return; // question non répondue ou cachée
     // Fond rouge (CRITIQUE) ou orange (IMPORTANT) si la réponse déclenche une règle de l'onglet Alertes

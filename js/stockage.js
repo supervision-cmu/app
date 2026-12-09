@@ -8,7 +8,7 @@
 
   Ce qui est rangé :
     'session'          -> l'agent connecté et son jeton
-    'config'           -> les services, questions et établissements
+    'config'           -> les types de service, questions et établissements
     'fiches'           -> toutes les fiches, rangées par identifiant
     'derniereSynchro'  -> heure de la dernière synchronisation réussie
     'ficheEnCours'     -> le formulaire en cours de saisie (sauvegarde automatique)
@@ -48,6 +48,49 @@ function ecrireLocal(cle, valeur) {
 /** Efface une valeur. */
 function effacerLocal(cle) {
   localStorage.removeItem(cle);
+}
+
+/**
+ * Nouvelle nomenclature (v1.29) : l'ancien « service » devient le « type de service »,
+ * l'ancien « sous-service » devient le « service ». Les données gardées sur le téléphone
+ * avant la mise à jour (configuration, fiches, session) sont converties une seule fois, au démarrage.
+ * Une donnée déjà convertie est reconnue (typesService, typeServiceCode) : rien n'est refait.
+ */
+function migrerNomenclature() {
+  var config = lireLocal('config', null);
+  if (config && !config.typesService) {
+    config.typesService = config.services || [];
+    config.services = (config.sousServices || []).map(function (s) {
+      return { etab: s.etab, typeService: s.fonction, code: s.code, nom: s.nom, ordre: s.ordre };
+    });
+    delete config.sousServices;
+    (config.questions || []).forEach(function (q) { q.typeService = q.service; delete q.service; });
+    (config.etablissements || []).forEach(function (e) { e.typesService = e.services || []; delete e.services; });
+    ecrireLocal('config', config);
+  }
+  var fiches = lireLocal('fiches', null);
+  if (fiches) {
+    var changees = Object.keys(fiches).filter(function (id) { return migrerFiche(fiches[id]); }).length;
+    if (changees) ecrireLocal('fiches', fiches);
+  }
+  var enCours = lireLocal('ficheEnCours', null);
+  if (enCours && migrerFiche(enCours)) ecrireLocal('ficheEnCours', enCours);
+  var session = lireLocal('session', null);
+  if (session && session.agent && 'fonction' in session.agent) {
+    session.agent.typeService = session.agent.fonction || '';
+    session.agent.service = session.agent.sousService || '';
+    delete session.agent.fonction; delete session.agent.sousService;
+    ecrireLocal('session', session);
+  }
+}
+
+/** Convertit une fiche à l'ancienne nomenclature. Renvoie true si elle a changé. */
+function migrerFiche(f) {
+  if (!f || f.typeServiceCode !== undefined || f.serviceCode === undefined) return false;
+  f.typeServiceCode = f.serviceCode; f.typeServiceNom = f.serviceNom;
+  f.serviceCode = f.sousServiceCode || ''; f.serviceNom = f.sousServiceNom || '';
+  delete f.sousServiceCode; delete f.sousServiceNom;
+  return true;
 }
 
 /* ---------- Fiches ---------- */

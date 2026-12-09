@@ -1,9 +1,9 @@
 /*
   =====================================================================
-  CONSOLE D'ADMINISTRATION : ÉTABLISSEMENTS, SERVICES, SOUS-SERVICES,
+  CONSOLE D'ADMINISTRATION : ÉTABLISSEMENTS, TYPES DE SERVICE, SERVICES,
   QUESTIONS, CONTRÔLES, ALERTES, INDICATEURS, PARAMÈTRES
   =====================================================================
-  - Onglets en haut de la console : Agents | Établissements | Services | Sous-services.
+  - Onglets en haut de la console : Agents | Établissements | Types de service | Services.
   - Ajouter, modifier, désactiver, supprimer une ligne des onglets du même nom du Google Sheet.
   - Le CODE ne change plus après la création (fiches, questions et agents y font référence).
   - Le serveur refuse de supprimer ce qui est utilisé : on DÉSACTIVE alors (case « Actif »).
@@ -15,9 +15,9 @@
 */
 
 var adminOnglet = 'AGENTS';   // onglet affiché dans la console
-var adminRef = {};            // adminRef.SERVICES = lignes reçues du serveur (actives ou non)
+var adminRef = {};            // adminRef.TYPES_SERVICE = lignes reçues du serveur (actives ou non)
 
-var adminFiltreService = '';   // onglet Questions : service affiché ('' = tous)
+var adminFiltreTypeService = '';   // onglet Questions : type de service affiché ('' = tous)
 
 var TYPES_QUESTION_ADMIN = [['OUI_NON', 'Oui / Non'], ['OUI_NON_NOMBRE', 'Oui / Non + nombre'], ['NOMBRE', 'Nombre'],
   ['TEXTE', 'Texte court'], ['TEXTE_LONG', 'Texte long'], ['CHOIX', 'Choix unique'], ['CHOIX_MULTIPLE', 'Choix multiple'], ['DATE', 'Date']];
@@ -25,24 +25,24 @@ var TYPES_QUESTION_ADMIN = [['OUI_NON', 'Oui / Non'], ['OUI_NON_NOMBRE', 'Oui / 
 /**
  * Chaque onglet de la console. besoin : onglets à charger pour l'afficher (listes de choix, noms).
  * Pour les onglets à formulaire générique : champs = [{ nom, libelle, genre, options, aide, fige, obligatoire }]
- *   genre : texte, texteLong, nombre, case, choix, service, question ; fige = non modifiable après la création.
+ *   genre : texte, texteLong, nombre, case, choix, typeService, question ; fige = non modifiable après la création.
  */
 var REF_ADMIN = {
-  ETABLISSEMENTS: { titre: 'Établissements', nouveau: 'Nouvel établissement', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
-  SERVICES: { titre: 'Services', nouveau: 'Nouveau service', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
-  SOUS_SERVICES: { titre: 'Sous-services', nouveau: 'Nouveau sous-service', besoin: ['ETABLISSEMENTS', 'SERVICES', 'SOUS_SERVICES'] },
+  ETABLISSEMENTS: { titre: 'Établissements', nouveau: 'Nouvel établissement', besoin: ['ETABLISSEMENTS', 'TYPES_SERVICE', 'SERVICES'] },
+  TYPES_SERVICE: { titre: 'Types de service', nouveau: 'Nouveau type de service', besoin: ['ETABLISSEMENTS', 'TYPES_SERVICE', 'SERVICES'] },
+  SERVICES: { titre: 'Services', nouveau: 'Nouveau service', besoin: ['ETABLISSEMENTS', 'TYPES_SERVICE', 'SERVICES'] },
   QUESTIONS: {
-    titre: 'Questions', nouveau: 'Nouvelle question', besoin: ['SERVICES', 'QUESTIONS'],
-    aide: 'La grille de chaque service, dans l\'ordre où l\'agent la remplit. Les questions qui se suivent avec la même sous-section forment une section de la fiche.',
+    titre: 'Questions', nouveau: 'Nouvelle question', besoin: ['TYPES_SERVICE', 'QUESTIONS'],
+    aide: 'La grille de chaque type de service, dans l\'ordre où l\'agent la remplit. Les questions qui se suivent avec la même sous-section forment une section de la fiche.',
     titreLigne: function (x) { return x.libelle; },
     detail: function (x) {
-      return [x.code, nomServiceRef(x.service), x.sousSection, libelleDe(TYPES_QUESTION_ADMIN, x.type), x.obligatoire ? 'obligatoire' : '']
+      return [x.code, nomTypeServiceRef(x.typeService), x.sousSection, libelleDe(TYPES_QUESTION_ADMIN, x.type), x.obligatoire ? 'obligatoire' : '']
         .filter(Boolean).join(' · ');
     },
     champs: [
-      { nom: 'service', libelle: 'Service', genre: 'service', fige: true, obligatoire: true },
+      { nom: 'typeService', libelle: 'Type de service', genre: 'typeService', fige: true, obligatoire: true },
       { nom: 'libelle', libelle: 'Question', genre: 'texteLong', obligatoire: true },
-      { nom: 'code', libelle: 'Identifiant', genre: 'code', fige: true, aide: 'Proposé d\'après le service (ex. U14) ; il ne pourra plus être changé.' },
+      { nom: 'code', libelle: 'Identifiant', genre: 'code', fige: true, aide: 'Proposé d\'après le type de service (ex. U14) ; il ne pourra plus être changé.' },
       { nom: 'sousSection', libelle: 'Sous-section', genre: 'texte', aide: 'Les questions qui se suivent avec la même sous-section forment une section.', suggestions: 'sousSections' },
       { nom: 'ordre', libelle: 'Ordre', genre: 'nombre' },
       { nom: 'type', libelle: 'Type de réponse', genre: 'choix', options: TYPES_QUESTION_ADMIN },
@@ -61,20 +61,20 @@ var REF_ADMIN = {
     ]
   },
   CONTROLES: {
-    titre: 'Contrôles', nouveau: 'Nouveau contrôle', besoin: ['SERVICES', 'QUESTIONS', 'CONTROLES'],
+    titre: 'Contrôles', nouveau: 'Nouveau contrôle', besoin: ['TYPES_SERVICE', 'QUESTIONS', 'CONTROLES'],
     aide: 'Cohérence entre les réponses d\'une même fiche. Une fiche qui ne respecte pas un contrôle ne peut pas être validée.',
     titreLigne: function (x) { return x.regle; },
     detail: function (x) { return (x.niveau === 'AVERTISSEMENT' ? 'avertissement' : 'bloquant') + ' · ' + (x.message || 'message automatique'); },
     champs: [
       { nom: 'regle', libelle: 'Règle', genre: 'texte', obligatoire: true,
-        aide: 'Ex. U5 <= U4 ou U12 + U13 <= U5. Comparaisons : <= < >= > =. Questions chiffrées d\'un même service.' },
+        aide: 'Ex. U5 <= U4 ou U12 + U13 <= U5. Comparaisons : <= < >= > =. Questions chiffrées d\'un même type de service.' },
       { nom: 'message', libelle: 'Message', genre: 'texte', aide: 'Vide = message automatique avec les valeurs saisies.' },
       { nom: 'niveau', libelle: 'Niveau', genre: 'choix', options: [['', 'Bloquant : la fiche ne peut pas être validée'],
         ['AVERTISSEMENT', 'Avertissement : l\'agent peut valider après avoir confirmé ses chiffres']] }
     ]
   },
   ALERTES: {
-    titre: 'Alertes', nouveau: 'Nouvelle alerte', besoin: ['SERVICES', 'QUESTIONS', 'ALERTES'],
+    titre: 'Alertes', nouveau: 'Nouvelle alerte', besoin: ['TYPES_SERVICE', 'QUESTIONS', 'ALERTES'],
     aide: 'Ce qui doit attirer l\'attention au tableau de bord.',
     titreLigne: function (x) { return x.message; },
     detail: function (x) { return [x.question + ' ' + x.condition, x.niveau, x.suivi === 'EVENEMENT' ? 'événement' : 'état'].join(' · '); },
@@ -87,7 +87,7 @@ var REF_ADMIN = {
     ]
   },
   INDICATEURS: {
-    titre: 'Indicateurs', nouveau: 'Nouvel indicateur', besoin: ['SERVICES', 'QUESTIONS', 'INDICATEURS'],
+    titre: 'Indicateurs', nouveau: 'Nouvel indicateur', besoin: ['TYPES_SERVICE', 'QUESTIONS', 'INDICATEURS'],
     aide: 'Les chiffres du tableau de bord. Numérateur et dénominateur : identifiants de questions, additionnés avec +.',
     titreLigne: function (x) { return x.libelle; },
     detail: function (x) { return [x.code, x.famille, x.type, x.numerateur + (x.denominateur ? ' / ' + x.denominateur : '')].filter(Boolean).join(' · '); },
@@ -123,7 +123,7 @@ function libelleDe(options, valeur) {
 /** Choix de la rubrique : une liste déroulante (9 rubriques ne tiennent pas en onglets sur un téléphone). */
 function htmlOngletsAdmin() {
   var groupes = [
-    ['Organisation', [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['SERVICES', 'Services'], ['SOUS_SERVICES', 'Sous-services']]],
+    ['Organisation', [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['TYPES_SERVICE', 'Types de service'], ['SERVICES', 'Services']]],
     ['Formulaire et tableau de bord', [['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'], ['INDICATEURS', 'Indicateurs'], ['PARAMETRES', 'Paramètres']]],
     ['Outils', [['IMPORT', 'Import Excel']]]   // import.js
   ];
@@ -165,22 +165,22 @@ async function chargerReferentiels() {
 function refParCode(type, code) {
   return (adminRef[type] || []).filter(function (x) { return x.code === code; })[0];
 }
-function nomServiceRef(code) { var s = refParCode('SERVICES', code); return s ? s.nom : code; }
+function nomTypeServiceRef(code) { var s = refParCode('TYPES_SERVICE', code); return s ? s.nom : code; }
 function nomEtabRef(code) { var e = refParCode('ETABLISSEMENTS', code); return e ? e.nom : code; }
 function listeDeNoms(codes, nommer, siVide) { return codes.length ? codes.map(nommer).join(', ') : siVide; }
 
 /**
- * Ordre d'affichage : services, questions, indicateurs par Ordre ; sous-services et questions par service puis Ordre ;
+ * Ordre d'affichage : types de service, questions, indicateurs par Ordre ; services et questions par type de service puis Ordre ;
  * établissements par nom ; contrôles, alertes et paramètres dans l'ordre du Sheet.
  */
 function lignesTrieesRef(type) {
-  var ordreService = function (code) { var s = refParCode('SERVICES', code); return s ? Number(s.ordre) || 0 : 999; };
+  var ordreTypeService = function (code) { var s = refParCode('TYPES_SERVICE', code); return s ? Number(s.ordre) || 0 : 999; };
   return (adminRef[type] || []).slice().sort(function (a, b) {
     if (a.actif !== b.actif) return a.actif === false ? 1 : -1;   // les actifs d'abord
     if (type === 'ETABLISSEMENTS') return a.nom.localeCompare(b.nom, 'fr');
     if (type === 'CONTROLES' || type === 'ALERTES' || type === 'PARAMETRES') return a.ligne - b.ligne;
-    if (type === 'SOUS_SERVICES' && a.fonction !== b.fonction) return ordreService(a.fonction) - ordreService(b.fonction);
-    if (type === 'QUESTIONS' && a.service !== b.service) return ordreService(a.service) - ordreService(b.service);
+    if (type === 'SERVICES' && a.typeService !== b.typeService) return ordreTypeService(a.typeService) - ordreTypeService(b.typeService);
+    if (type === 'QUESTIONS' && a.typeService !== b.typeService) return ordreTypeService(a.typeService) - ordreTypeService(b.typeService);
     return (Number(a.ordre) || 0) - (Number(b.ordre) || 0);
   });
 }
@@ -191,15 +191,15 @@ function detailRef(type, x) {
   var config = configuration();
   if (type === 'ETABLISSEMENTS') {
     return [x.code, x.district, x.region, x.type].filter(Boolean).join(' · ') + ' · ' +
-      listeDeNoms(x.services, nomServiceRef, 'tous les services');
+      listeDeNoms(x.typesService, nomTypeServiceRef, 'tous les types de service');
   }
-  if (type === 'SERVICES') {
-    var nbQuestions = config.questions.filter(function (q) { return q.service === x.code; }).length;
-    var nbSous = (adminRef.SOUS_SERVICES || []).filter(function (s) { return s.fonction === x.code && s.actif; }).length;
+  if (type === 'TYPES_SERVICE') {
+    var nbQuestions = config.questions.filter(function (q) { return q.typeService === x.code; }).length;
+    var nbServices = (adminRef.SERVICES || []).filter(function (s) { return s.typeService === x.code && s.actif; }).length;
     return x.code + ' · ordre ' + (x.ordre === '' ? '-' : x.ordre) + ' · ' + nbQuestions + ' question' + (nbQuestions > 1 ? 's' : '') +
-      (nbSous ? ' · ' + nbSous + ' sous-service' + (nbSous > 1 ? 's' : '') : '');
+      (nbServices ? ' · ' + nbServices + ' service' + (nbServices > 1 ? 's' : '') : '');
   }
-  return nomServiceRef(x.fonction) + ' · ' + x.code + ' · ' + listeDeNoms(x.etablissements, nomEtabRef, 'tous les établissements');
+  return nomTypeServiceRef(x.typeService) + ' · ' + x.code + ' · ' + listeDeNoms(x.etablissements, nomEtabRef, 'tous les établissements');
 }
 
 /** Liste d'un onglet. */
@@ -208,20 +208,20 @@ async function dessinerReferentiel() {
   var type = adminOnglet;
   var def = REF_ADMIN[type];
   var lignes = lignesTrieesRef(type);
-  // Questions : un service à la fois (une grille peut compter des dizaines de questions)
+  // Questions : un type de service à la fois (une grille peut compter des dizaines de questions)
   var filtreQuestions = '';
   if (type === 'QUESTIONS') {
-    filtreQuestions = '<label>Service <select id="filtre-questions-service" onchange="adminFiltreService = this.value; dessinerReferentiel()">' +
-      '<option value="">Tous les services</option>' + lignesTrieesRef('SERVICES').map(function (s) {
-        return '<option value="' + echapper(s.code) + '"' + (s.code === adminFiltreService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+    filtreQuestions = '<label>Type de service <select id="filtre-questions-type-service" onchange="adminFiltreTypeService = this.value; dessinerReferentiel()">' +
+      '<option value="">Tous les types de service</option>' + lignesTrieesRef('TYPES_SERVICE').map(function (s) {
+        return '<option value="' + echapper(s.code) + '"' + (s.code === adminFiltreTypeService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
       }).join('') + '</select></label>';
-    if (adminFiltreService) lignes = lignes.filter(function (x) { return x.service === adminFiltreService; });
+    if (adminFiltreTypeService) lignes = lignes.filter(function (x) { return x.typeService === adminFiltreTypeService; });
   }
   var actifs = lignes.filter(function (x) { return x.actif !== false; }).length;
   var aide = def.aide || {
-    ETABLISSEMENTS: 'Les agents et les sous-services s\'y rattachent par le code.',
-    SERVICES: 'Les questions d\'un service se règlent dans l\'onglet Questions du Google Sheet (colonne Service = code du service).',
-    SOUS_SERVICES: 'Un service sans sous-service reste une seule tuile dans « Ma visite ». Un sous-service reprend les questions de son service.'
+    ETABLISSEMENTS: 'Les agents et les services s\'y rattachent par le code.',
+    TYPES_SERVICE: 'Les questions d\'un type de service se règlent dans l\'onglet Questions du Google Sheet (colonne Type de service = code du type de service).',
+    SERVICES: 'Un type de service sans service reste une seule tuile dans « Ma visite ». Un service reprend les questions de son type de service.'
   }[type];
   document.getElementById('contenu-admin').innerHTML =
     htmlOngletsAdmin() +
@@ -241,7 +241,7 @@ async function dessinerReferentiel() {
     '</div>';
 }
 
-/** Cases à cocher d'une liste de codes (services d'un établissement, établissements d'un sous-service). */
+/** Cases à cocher d'une liste de codes (types de service d'un établissement, établissements d'un service). */
 function htmlCasesRef(nom, legende, aide, typeSource, choisis) {
   var codes = (adminRef[typeSource] || []).map(function (x) { return x.code; });
   choisis.forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); });   // codes inconnus : gardés, pour ne rien perdre
@@ -265,18 +265,18 @@ function ouvrirFicheReferentiel(ligne) {
   if (REF_ADMIN[type].champs) { ouvrirFicheGenerique(ligne); return; }
   var nouveau = !ligne;
   var x = nouveau
-    ? { ligne: 0, code: '', nom: '', district: '', region: '', type: '', services: [], ordre: '', description: '', fonction: '', etablissements: [], actif: true }
+    ? { ligne: 0, code: '', nom: '', district: '', region: '', type: '', typesService: [], ordre: '', description: '', typeService: '', etablissements: [], actif: true }
     : (adminRef[type] || []).filter(function (y) { return y.ligne === ligne; })[0];
   if (!x) return;
   var champ = function (id, libelle, valeur, attributs) {
     return '<label>' + libelle + '<input id="ref-' + id + '" value="' + echapper(valeur === undefined ? '' : valeur) + '" ' + (attributs || '') + '></label>';
   };
   var html = '';
-  if (type === 'SOUS_SERVICES') {
-    // Le service du sous-service ne change pas après la création (fait partie de sa clé)
-    html += '<label>Service<select id="ref-fonction"' + (nouveau ? ' required' : ' disabled') + '><option value="">— Choisir —</option>' +
-      lignesTrieesRef('SERVICES').map(function (s) {
-        return '<option value="' + echapper(s.code) + '"' + (s.code === x.fonction ? ' selected' : '') + '>' + echapper(s.nom) + (s.actif ? '' : ' (inactif)') + '</option>';
+  if (type === 'SERVICES') {
+    // Le type de service du service ne change pas après la création (fait partie de sa clé)
+    html += '<label>Type de service<select id="ref-typeService"' + (nouveau ? ' required' : ' disabled') + '><option value="">— Choisir —</option>' +
+      lignesTrieesRef('TYPES_SERVICE').map(function (s) {
+        return '<option value="' + echapper(s.code) + '"' + (s.code === x.typeService ? ' selected' : '') + '>' + echapper(s.nom) + (s.actif ? '' : ' (inactif)') + '</option>';
       }).join('') + '</select></label>';
   }
   html += champ('nom', 'Nom', x.nom, 'required maxlength="200"' + (nouveau ? ' oninput="proposerCodeRef(this.value)"' : ''));
@@ -287,13 +287,13 @@ function ouvrirFicheReferentiel(ligne) {
     html += champ('district', 'District <span class="petit">(facultatif)</span>', x.district, 'maxlength="200"') +
       champ('region', 'Région <span class="petit">(facultatif)</span>', x.region, 'maxlength="200"') +
       champ('type', 'Type <span class="petit">(facultatif)</span>', x.type, 'maxlength="200"') +
-      htmlCasesRef('ref-service', 'Services proposés', 'Aucune case cochée = tous les services.', 'SERVICES', x.services);
+      htmlCasesRef('ref-types-service', 'Types de service proposés', 'Aucune case cochée = tous les types de service.', 'TYPES_SERVICE', x.typesService);
   }
-  if (type === 'SERVICES') {
+  if (type === 'TYPES_SERVICE') {
     html += champ('description', 'Description <span class="petit">(facultatif)</span>', x.description, 'maxlength="200"');
   }
   html += champ('ordre', 'Ordre d\'affichage <span class="petit">(facultatif)</span>', x.ordre, 'type="number" step="1"');
-  if (type === 'SOUS_SERVICES') {
+  if (type === 'SERVICES') {
     html += htmlCasesRef('ref-etab', 'Établissements', 'Aucune case cochée = tous les établissements.', 'ETABLISSEMENTS', x.etablissements);
   }
   html += '<label class="case-etab"><input type="checkbox" id="ref-actif"' + (x.actif ? ' checked' : '') + '> ' +
@@ -304,7 +304,7 @@ function ouvrirFicheReferentiel(ligne) {
     '<div class="carte">' +
     '  <button class="bouton bouton-clair" onclick="dessinerReferentiel()">← ' + REF_ADMIN[type].titre + '</button>' +
     '  <h2>' + (nouveau ? REF_ADMIN[type].nouveau : echapper(x.nom)) + '</h2>' +
-    (type === 'SERVICES' && nouveau ? '<p class="petit">Ajoutez ensuite ses questions dans l\'onglet Questions du Google Sheet : sans question, le service apparaît vide.</p>' : '') +
+    (type === 'TYPES_SERVICE' && nouveau ? '<p class="petit">Ajoutez ensuite ses questions dans l\'onglet Questions du Google Sheet : sans question, le type de service apparaît vide.</p>' : '') +
     '  <form onsubmit="enregistrerReferentielAdmin(event)" data-ligne="' + x.ligne + '">' + html +
     '    <p id="message-admin" class="message-erreur"></p>' +
     '    <button class="bouton bouton-principal" type="submit" id="bouton-admin">' + (nouveau ? 'Ajouter' : 'Enregistrer') + '</button>' +
@@ -340,9 +340,9 @@ async function enregistrerReferentielAdmin(evenement) {
     code: lire('code').toUpperCase(), nom: lire('nom'), ordre: lire('ordre'),
     actif: document.getElementById('ref-actif').checked
   };
-  if (type === 'ETABLISSEMENTS') Object.assign(valeurs, { district: lire('district'), region: lire('region'), type: lire('type'), services: cochees('ref-service') });
-  if (type === 'SERVICES') valeurs.description = lire('description');
-  if (type === 'SOUS_SERVICES') Object.assign(valeurs, { fonction: lire('fonction'), etablissements: cochees('ref-etab') });
+  if (type === 'ETABLISSEMENTS') Object.assign(valeurs, { district: lire('district'), region: lire('region'), type: lire('type'), typesService: cochees('ref-types-service') });
+  if (type === 'TYPES_SERVICE') valeurs.description = lire('description');
+  if (type === 'SERVICES') Object.assign(valeurs, { typeService: lire('typeService'), etablissements: cochees('ref-etab') });
 
   bouton.disabled = true;
   try {
@@ -367,7 +367,7 @@ async function supprimerReferentielAdmin(ligne) {
   var zoneMessage = document.getElementById('message-admin');
   try {
     // « cible » et non « code » : « code » porte déjà le code de l'administrateur (sa session), voir appelAdmin
-    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code || '', fonction: x.fonction || '', avant: x });
+    var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code || '', typeService: x.typeService || '', avant: x });
     if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
     appliquerReponseReferentiel(type, reponse);
     afficherMessage('Supprimé ✔');
@@ -390,7 +390,7 @@ function appliquerReponseReferentiel(type, reponse) {
 /** Suggestions d'un champ texte (liste proposée pendant la saisie). */
 function suggestionsRef(sorte, x) {
   if (sorte === 'sousSections') {
-    return (adminRef.QUESTIONS || []).filter(function (q) { return q.service === x.service && q.sousSection; })
+    return (adminRef.QUESTIONS || []).filter(function (q) { return q.typeService === x.typeService && q.sousSection; })
       .map(function (q) { return q.sousSection; });
   }
   if (sorte === 'familles') return (adminRef.INDICATEURS || []).map(function (i) { return i.famille; });
@@ -417,10 +417,10 @@ function htmlChampGenerique(c, x, nouveau) {
         echapper(valeur) + '</textarea>' + aide + '</label>';
     case 'choix':
       return '<label>' + c.libelle + '<select id="' + id + '">' + options(c.options) + '</select>' + aide + '</label>';
-    case 'service':
+    case 'typeService':
       return '<label>' + c.libelle + '<select id="' + id + '"' + (fige ? ' disabled' : ' required') +
-        (nouveau && c.nom === 'service' ? ' onchange="proposerCodeQuestion()"' : '') + '><option value="">— Choisir —</option>' +
-        options(lignesTrieesRef('SERVICES').map(function (s) { return [s.code, s.nom + (s.actif ? '' : ' (inactif)')]; })) + '</select>' + aide + '</label>';
+        (nouveau && c.nom === 'typeService' ? ' onchange="proposerCodeQuestion()"' : '') + '><option value="">— Choisir —</option>' +
+        options(lignesTrieesRef('TYPES_SERVICE').map(function (s) { return [s.code, s.nom + (s.actif ? '' : ' (inactif)')]; })) + '</select>' + aide + '</label>';
     case 'question':
       return '<label>' + c.libelle + '<select id="' + id + '" required><option value="">— Choisir —</option>' +
         options((c.extra || []).concat(lignesTrieesRef('QUESTIONS').map(function (q) {
@@ -445,7 +445,7 @@ function ouvrirFicheGenerique(ligne) {
   var def = REF_ADMIN[type];
   var nouveau = !ligne;
   var x = nouveau ? { actif: true, type: type === 'QUESTIONS' ? 'OUI_NON' : (type === 'INDICATEURS' ? 'RATIO' : ''),
-                      niveau: 'IMPORTANT', suivi: 'ETAT', service: adminFiltreService }
+                      niveau: 'IMPORTANT', suivi: 'ETAT', typeService: adminFiltreTypeService }
                   : (adminRef[type] || []).filter(function (y) { return y.ligne === ligne; })[0];
   if (!x) return;
   // Les choix d'une question sont une liste : on les montre séparés par ;
@@ -480,27 +480,27 @@ function ouvrirFicheGenerique(ligne) {
 }
 
 /**
- * Nouvelle question : identifiant proposé d'après les questions du service choisi
+ * Nouvelle question : identifiant proposé d'après les questions du type de service choisi
  * (même lettre, numéro suivant : U13 -> U14). Pas de proposition si l'identifiant a été tapé à la main.
  */
 function proposerCodeQuestion() {
   var code = document.getElementById('ref-code');
-  var service = document.getElementById('ref-service').value;
-  if (!code || code.dataset.touche || !service) return;
+  var typeService = document.getElementById('ref-typeService').value;
+  if (!code || code.dataset.touche || !typeService) return;
   var prefixe = '', plusGrand = 0;
-  (adminRef.QUESTIONS || []).filter(function (q) { return q.service === service; }).forEach(function (q) {
+  (adminRef.QUESTIONS || []).filter(function (q) { return q.typeService === typeService; }).forEach(function (q) {
     var m = q.code.match(/^([A-Z_]+)(\d+)$/);
     if (!m) return;
     prefixe = prefixe || m[1];
     if (m[1] === prefixe) plusGrand = Math.max(plusGrand, Number(m[2]));
   });
-  if (!prefixe) prefixe = service.charAt(0);
+  if (!prefixe) prefixe = typeService.charAt(0);
   var propose = prefixe + (plusGrand + 1);
   while ((adminRef.QUESTIONS || []).some(function (q) { return q.code === propose; })) propose = prefixe + (++plusGrand + 1);
   code.value = propose;
   var ordre = document.getElementById('ref-ordre');
   if (ordre && ordre.value === '') {
-    var ordres = (adminRef.QUESTIONS || []).filter(function (q) { return q.service === service; }).map(function (q) { return Number(q.ordre) || 0; });
+    var ordres = (adminRef.QUESTIONS || []).filter(function (q) { return q.typeService === typeService; }).map(function (q) { return Number(q.ordre) || 0; });
     ordre.value = ordres.length ? Math.max.apply(null, ordres) + 1 : 1;
   }
 }

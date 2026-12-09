@@ -1,20 +1,20 @@
 /*
   =====================================================================
-  ÉCRAN « MA VISITE » : l'établissement du jour et ses services
+  ÉCRAN « MA VISITE » : l'établissement du jour et ses types de service
   =====================================================================
   1. L'établissement est celui de l'agent (colonne Etablissements de
      l'onglet Agents) ; le bouton « Changer » permet d'en choisir un
      autre, ou une autre date.
-  2. L'application affiche les services de CET établissement
-     (colonne « Services » de l'onglet Etablissements ; vide = tous),
+  2. L'application affiche les types de service de CET établissement
+     (colonne « Types de service » de l'onglet Etablissements ; vide = tous),
      avec l'état de la fiche du jour : à faire, en cours, validée.
-     Toucher un service validé déplie son résumé rapide (points à
+     Toucher un type de service validé déplie son résumé rapide (points à
      régler, « Modifier la fiche », « Voir la fiche »). Une fiche validée
      se partage d'un toucher (icône à droite) ; un bouton partage le
-     résumé de tous les services d'un coup.
+     résumé de tous les types de service d'un coup.
      Une fiche validée par un collègue compte aussi : chacun remplit
-     pour son service.
-  3. L'agent touche un service à faire ou en cours : sa fiche s'ouvre
+     pour son type de service.
+  3. L'agent touche un type de service à faire ou en cours : sa fiche s'ouvre
      (ou une nouvelle).
   =====================================================================
 */
@@ -22,7 +22,7 @@
 // On mémorise le dernier choix pour ne pas le redemander à chaque fiche
 var choixEtablissement = '';
 var choixDate = '';
-var choixFonction = null;   // grande fonction affichée ('' = toutes) ; null = pas encore choisie
+var choixTypeService = null;   // type de service affichée ('' = toutes) ; null = pas encore choisie
 
 function afficherEcranChoix() {
   // Un superviseur qui vient de modifier ou d'annuler une fiche revient à la liste des fiches
@@ -42,11 +42,11 @@ function afficherEcranChoix() {
     var siens = (agent.etablissements || []).filter(function (code) { return trouver(config.etablissements, 'code', code); });
     choixEtablissement = siens.length ? siens[0] : (config.etablissements.length === 1 ? config.etablissements[0].code : '');
   }
-  // Par défaut : la grande fonction de l'agent (colonne Fonction de l'onglet Agents) ; vide = toutes
-  if (choixFonction === null) choixFonction = agent.fonction || '';
-  var optionsFonctions = '<option value="">Tous les services</option>';
-  servicesDeLEtablissement(choixEtablissement).forEach(function (s) {
-    optionsFonctions += '<option value="' + echapper(s.code) + '"' + (s.code === choixFonction ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
+  // Par défaut : le type de service de l'agent (colonne « Type de service » de l'onglet Agents) ; vide = toutes
+  if (choixTypeService === null) choixTypeService = agent.typeService || '';
+  var optionsTypesService = '<option value="">Tous les types de service</option>';
+  typesServiceDeLEtablissement(choixEtablissement).forEach(function (s) {
+    optionsTypesService += '<option value="' + echapper(s.code) + '"' + (s.code === choixTypeService ? ' selected' : '') + '>' + echapper(s.nom) + '</option>';
   });
 
   // Liste déroulante des établissements, triés par nom (cachée derrière « Changer »)
@@ -68,8 +68,8 @@ function afficherEcranChoix() {
     '  <label>Établissement' +
     '    <select id="choix-etablissement" onchange="choixEtablissement = this.value; afficherServices()">' + options + '</select>' +
     '  </label>' +
-    '  <label>Service' +
-    '    <select id="choix-fonction" onchange="choixFonction = this.value; afficherServices()">' + optionsFonctions + '</select>' +
+    '  <label>Type de service' +
+    '    <select id="choix-type-service" onchange="choixTypeService = this.value; afficherServices()">' + optionsTypesService + '</select>' +
     '  </label>' +
     '  <label>Date de la visite' +
     '    <input type="date" id="choix-date" value="' + choixDate + '" max="' + aujourdhui() + '"' +
@@ -88,7 +88,7 @@ function basculerChangerVisite() {
   zone.hidden = !zone.hidden;
 }
 
-/** Affiche la carte de la visite et la liste des services, avec l'état de la fiche du jour. */
+/** Affiche la carte de la visite et la liste des types de service, avec l'état de la fiche du jour. */
 function afficherServices() {
   // Après une synchronisation, les établissements attribués ont pu changer : on redessine tout l'écran
   if (!document.getElementById('carte-visite') || sansEtablissement()) { afficherEcranChoix(); return; }
@@ -103,10 +103,10 @@ function afficherServices() {
     document.getElementById('zone-changer').hidden = false;
     return;
   }
-  var services = postesDeLEtablissement(choixEtablissement);   // sous-services à la place des fonctions
-  var etats = services.map(function (s) { return etatDuService(s, choixEtablissement, choixDate); });
+  var postes = postesDeLEtablissement(choixEtablissement);   // une tuile par service (ou par type de service sans services)
+  var etats = postes.map(function (s) { return etatDuService(s, choixEtablissement, choixDate); });
   var faits = etats.filter(function (e) { return e.statut === 'faite'; }).length;
-  var pourcentage = services.length ? Math.round(faits * 100 / services.length) : 0;
+  var pourcentage = postes.length ? Math.round(faits * 100 / postes.length) : 0;
 
   remplacerContenu(carte,
     '<div class="ligne-visite">' +
@@ -114,12 +114,12 @@ function afficherServices() {
     '  <strong>' + echapper(etab.nom) + '</strong></div>' +
     '  <button class="bouton bouton-clair" onclick="basculerChangerVisite()">Changer</button>' +
     '</div>' +
-    '<div class="ligne-visite petit"><span>' + faits + ' service' + (faits > 1 ? 's' : '') + ' sur ' + services.length + ' fait' + (faits > 1 ? 's' : '') + '</span>' +
+    '<div class="ligne-visite petit"><span>' + faits + ' service' + (faits > 1 ? 's' : '') + ' sur ' + postes.length + ' fait' + (faits > 1 ? 's' : '') + '</span>' +
     '<strong>' + pourcentage + ' %</strong></div>' +
     '<div class="progression"><div style="width:' + pourcentage + '%"></div></div>');
 
-  if (services.length === 0) {
-    remplacerContenu(zone, '<p class="petit">Aucun service paramétré pour cet établissement.</p>');
+  if (postes.length === 0) {
+    remplacerContenu(zone, '<p class="petit">Aucun type de service paramétré pour cet établissement.</p>');
     return;
   }
 
@@ -127,38 +127,38 @@ function afficherServices() {
   // Une saisie commencée : un gros bouton pour la reprendre
   var enCours = etats.filter(function (e) { return e.statut === 'en-cours'; })[0];
   if (enCours) {
-    html += '<button class="bouton bouton-principal bouton-reprendre" onclick="ouvrirService(\'' + echapper(enCours.service.code) + '\')">' +
-      'Reprendre : ' + echapper(enCours.service.nom) + ' (' + enCours.repondues + ' / ' + enCours.total + ') ›</button>';
+    html += '<button class="bouton bouton-principal bouton-reprendre" onclick="ouvrirService(\'' + echapper(enCours.poste.code) + '\')">' +
+      'Reprendre : ' + echapper(enCours.poste.nom) + ' (' + enCours.repondues + ' / ' + enCours.total + ') ›</button>';
   }
   html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
   var nbValidees = 0;
-  var groupe = '';   // service dont on affiche les sous-services ('' = aucun groupe ouvert)
+  var groupe = '';   // type de service dont on affiche les services ('' = aucun groupe ouvert)
   etats.forEach(function (e) {
-    // Les sous-services d'un service sont regroupés sous son nom, en retrait ; un service sans sous-service reste seul
-    var nouveauGroupe = e.service.sousCode ? e.service.fonction : '';
+    // Les services d'un type de service sont regroupés sous son nom, en retrait ; un type de service sans service reste seul
+    var nouveauGroupe = e.poste.serviceCode ? e.poste.typeService : '';
     if (nouveauGroupe !== groupe) {
       if (groupe) html += '</div>';
       if (nouveauGroupe) {
-        var nb = etats.filter(function (x) { return x.service.sousCode && x.service.fonction === nouveauGroupe; }).length;
-        html += '<div class="groupe-sous-services" role="group" aria-label="' + echapper(e.service.fonctionNom) + '">' +
-          '<div class="titre-groupe">' + echapper(e.service.fonctionNom) + ' <span class="petit">· ' + nb + ' sous-service' + (nb > 1 ? 's' : '') + '</span></div>';
+        var nb = etats.filter(function (x) { return x.poste.serviceCode && x.poste.typeService === nouveauGroupe; }).length;
+        html += '<div class="groupe-services" role="group" aria-label="' + echapper(e.poste.typeServiceNom) + '">' +
+          '<div class="titre-groupe">' + echapper(e.poste.typeServiceNom) + ' <span class="petit">· ' + nb + ' service' + (nb > 1 ? 's' : '') + '</span></div>';
       }
       groupe = nouveauGroupe;
     }
-    // Un bloc bordé : la tuile du service et, quand sa fiche est validée, l'icône de partage à droite du badge.
-    // Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
-    var code = echapper(e.service.code);
-    var deplie = (e.statut === 'faite' && serviceDeplie === e.service.code);
+    // Un bloc bordé : la tuile du type de service et, quand sa fiche est validée, l'icône de partage à droite du badge.
+    // Toucher un type de service validé déplie son résumé (au lieu d'ouvrir la fiche).
+    var code = echapper(e.poste.code);
+    var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
     var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
     html += '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + '"><button class="service" onclick="' + action + '"' +
       (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
       '<span class="pastille-etat">' + e.pastille + '</span>' +
-      '<span class="texte-service"><strong>' + echapper(e.service.nom) + '</strong><span class="petit">' + echapper(e.detail) + '</span></span>' +
+      '<span class="texte-service"><strong>' + echapper(e.poste.nom) + '</strong><span class="petit">' + echapper(e.detail) + '</span></span>' +
       e.badge + '</button>';
     if (e.statut === 'faite') {
       nbValidees++;
       html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
-        'aria-label="Partager le résumé : ' + echapper(e.service.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
+        'aria-label="Partager le résumé : ' + echapper(e.poste.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
     }
     html += '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
   });
@@ -172,15 +172,15 @@ function afficherServices() {
 }
 
 /**
- * État de la fiche du jour pour un service :
+ * État de la fiche du jour pour un type de service :
  *  statut 'faite' (validée, par moi ou un collègue), 'en-cours' (mon brouillon) ou 'a-faire',
  *  plus le texte, la pastille et le badge à afficher.
  */
-function etatDuService(service, codeEtab, date) {
-  var total = questionsDuService(service.fonction).length;   // « service » = un poste (voir postesDeLEtablissement)
-  var mienne = chercherFicheDuJour(codeEtab, service.code, date);
-  var fiche = mienne || chercherFicheDuJourCollegue(codeEtab, service.code, date);
-  var e = { service: service, total: total, fiche: fiche, badge: '' };
+function etatDuService(poste, codeEtab, date) {
+  var total = questionsDuTypeService(poste.typeService).length;   // poste : voir postesDeLEtablissement
+  var mienne = chercherFicheDuJour(codeEtab, poste.code, date);
+  var fiche = mienne || chercherFicheDuJourCollegue(codeEtab, poste.code, date);
+  var e = { poste: poste, total: total, fiche: fiche, badge: '' };
 
   if (!fiche) {
     e.statut = 'a-faire'; e.pastille = ''; e.detail = 'À faire · ' + total + ' questions';
@@ -199,7 +199,7 @@ function etatDuService(service, codeEtab, date) {
 
 /**
  * Juste après une validation : un bandeau « ✔ Urgences : fiche validée · 1 point à régler »
- * avec le bouton « Partager le résumé ». Il disparaît dès qu'on ouvre un autre service, ou avec ×.
+ * avec le bouton « Partager le résumé ». Il disparaît dès qu'on ouvre un autre type de service, ou avec ×.
  */
 function htmlBandeauValidation() {
   var fiche = ficheJusteValidee ? lireFiche(ficheJusteValidee) : null;
@@ -211,7 +211,7 @@ function htmlBandeauValidation() {
     '<button class="bouton-fermer" onclick="ficheJusteValidee = null; afficherServices()" aria-label="Fermer">×</button></div>';
 }
 
-/** « 1 critique », « 2 importantes » ou « Conforme », à droite d'un service validé. */
+/** « 1 critique », « 2 importantes » ou « Conforme », à droite d'un type de service validé. */
 function badgeAnomalies(anomalies) {
   var critiques = anomalies.filter(function (a) { return a.niveau === 'CRITIQUE'; }).length;
   var importantes = anomalies.filter(function (a) { return a.niveau === 'IMPORTANT'; }).length;
@@ -220,12 +220,12 @@ function badgeAnomalies(anomalies) {
   return '<span class="badge conforme">Conforme</span>';
 }
 
-/** Service validé déplié sur l'accueil ('' = aucun). Un seul à la fois. */
+/** Type de service validé déplié sur l'accueil ('' = aucun). Un seul à la fois. */
 var serviceDeplie = '';
 
-/** Toucher un service validé : déplie son résumé, ou le replie s'il était déjà ouvert. */
-function deplierService(codeService) {
-  serviceDeplie = (serviceDeplie === codeService) ? '' : codeService;
+/** Toucher un type de service validé : déplie son résumé, ou le replie s'il était déjà ouvert. */
+function deplierService(codePoste) {
+  serviceDeplie = (serviceDeplie === codePoste) ? '' : codePoste;
   afficherServices();
 }
 
@@ -258,9 +258,9 @@ var ICONE_PARTAGE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
   '<path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></svg>';
 
 /**
- * « Partager le résumé de tous les services » : un seul message avec le résumé de CHAQUE fiche
+ * « Partager le résumé de tous les types de service » : un seul message avec le résumé de CHAQUE fiche
  * validée de l'établissement pour cette date, quel que soit l'agent qui l'a remplie.
- * Les services sans fiche validée sont cités à la fin.
+ * Les types de service sans fiche validée sont cités à la fin.
  */
 function partagerResumeDeLaVisite() {
   var etab = trouver(configuration().etablissements, 'code', choixEtablissement);
@@ -275,10 +275,10 @@ function partagerResumeDeLaVisite() {
   partagerTexte(texte);
 }
 
-/** L'agent a touché un service : ouvre la fiche existante du jour, ou une nouvelle fiche. */
-function ouvrirService(codeService) {
+/** L'agent a touché un type de service : ouvre la fiche existante du jour, ou une nouvelle fiche. */
+function ouvrirService(codePoste) {
   ficheJusteValidee = null;   // on passe à autre chose : le bandeau de validation disparaît
-  var ficheExistante = chercherFicheDuJour(choixEtablissement, codeService, choixDate);
+  var ficheExistante = chercherFicheDuJour(choixEtablissement, codePoste, choixDate);
   if (ficheExistante) {
     ouvrirFormulaire(ficheExistante.id);
     return;
@@ -286,88 +286,88 @@ function ouvrirService(codeService) {
   var config = configuration();
   var agent = agentConnecte();
   var etab = trouver(config.etablissements, 'code', choixEtablissement);
-  var service = trouver(postesDeLEtablissement(choixEtablissement), 'code', codeService);   // un poste
+  var poste = trouver(postesDeLEtablissement(choixEtablissement), 'code', codePoste);   // un poste
 
   var nouvelleFiche = {
     id: nouvelIdentifiant(),
     dateVisite: choixDate,
     etabCode: etab.code, etabNom: etab.nom,
-    serviceCode: service.fonction, serviceNom: service.fonctionNom,   // la grande fonction : ses questions
-    sousServiceCode: service.sousCode, sousServiceNom: service.sousNom, // vide = la fonction elle-même
+    typeServiceCode: poste.typeService, typeServiceNom: poste.typeServiceNom,   // le type de service : ses questions
+    serviceCode: poste.serviceCode, serviceNom: poste.serviceNom, // vide = le type de service lui-même
     agentCode: agent.code, agentNom: agent.nom,
     statut: 'BROUILLON', etatEnvoi: 'brouillon',
     creeLe: new Date().toISOString(),
     reponses: {}
   };
-  //retenirFonctionParDefaut(service.fonction, service.sousCode);
+  //retenirTypeServiceParDefaut(poste.typeService, poste.serviceCode);
   ouvrirFormulaire(null, nouvelleFiche);
 }
 
 /**
- * La fonction / le sous-service de la nouvelle fiche devient la valeur par défaut de l'agent
+ * Le type de service / le service de la nouvelle fiche devient la valeur par défaut de l'agent
  * (le serveur l'enregistre aussi à la synchronisation, colonnes H et I de l'onglet Agents).
  * Les filtres par défaut de la liste et du tableau de bord seront recalculés.
  */
-function retenirFonctionParDefaut(fonction, sousService) {
+function retenirTypeServiceParDefaut(typeService, service) {
   var session = lireLocal('session', null);
-  if (!session || (session.agent.fonction === fonction && (session.agent.sousService || '') === sousService)) return;
-  session.agent.fonction = fonction;
-  session.agent.sousService = sousService;
+  if (!session || (session.agent.typeService === typeService && (session.agent.service || '') === service)) return;
+  session.agent.typeService = typeService;
+  session.agent.service = service;
   ecrireLocal('session', session);
   filtresParDefautPour = '';
 }
 
-/** Services d'un établissement qui ont au moins une question, dans l'ordre de l'onglet Services. */
-function servicesDeLEtablissement(codeEtab) {
+/** Types de service d'un établissement qui ont au moins une question, dans l'ordre de l'onglet Types de service. */
+function typesServiceDeLEtablissement(codeEtab) {
   var config = configuration();
   var etab = trouver(config.etablissements, 'code', codeEtab);
-  return config.services.filter(function (s) {
-    var proposeDansLEtab = etab.services.length === 0 || etab.services.indexOf(s.code) >= 0;
-    return proposeDansLEtab && questionsDuService(s.code).length > 0;
+  return config.typesService.filter(function (s) {
+    var proposeDansLEtab = etab.typesService.length === 0 || etab.typesService.indexOf(s.code) >= 0;
+    return proposeDansLEtab && questionsDuTypeService(s.code).length > 0;
   });
 }
 
 /**
- * Tuiles de « Ma visite » : chaque grande fonction de l'établissement (filtrée par choixFonction)
- * remplacée par ses sous-services (onglet SousServices), ou gardée telle quelle si elle n'en a pas.
- * Un poste = { code: 'URGENCES|URG_PED' (même forme que cleDuPoste), nom, fonction, fonctionNom, sousCode, sousNom }.
+ * Tuiles de « Ma visite » : chaque type de service de l'établissement (filtré par choixTypeService)
+ * remplacé par ses services (onglet Services), ou gardé tel quel s'il n'en a pas.
+ * Un poste = { code: 'URGENCES|URG_PED' (même forme que cleDuPoste), nom, typeService, typeServiceNom, serviceCode, serviceNom }.
  */
 function postesDeLEtablissement(codeEtab) {
-  var sous = configuration().sousServices || [];   // ancienne configuration : pas de sous-services
+  var listeServices = configuration().services || [];   // ancienne configuration : pas de services
   var postes = [];
-  servicesDeLEtablissement(codeEtab).forEach(function (s) {
-    if (choixFonction && s.code !== choixFonction) return;
-    var liste = sous.filter(function (x) { return x.etab === codeEtab && x.fonction === s.code; });
+  typesServiceDeLEtablissement(codeEtab).forEach(function (s) {
+    if (choixTypeService && s.code !== choixTypeService) return;
+    var liste = listeServices.filter(function (x) { return x.etab === codeEtab && x.typeService === s.code; });
     if (liste.length === 0) {
-      postes.push({ code: s.code + '|' + s.code, nom: s.nom, fonction: s.code, fonctionNom: s.nom, sousCode: '', sousNom: '' });
+      postes.push({ code: s.code + '|' + s.code, nom: s.nom, typeService: s.code, typeServiceNom: s.nom, serviceCode: '', serviceNom: '' });
     }
     liste.forEach(function (x) {
-      postes.push({ code: s.code + '|' + x.code, nom: x.nom, fonction: s.code, fonctionNom: s.nom, sousCode: x.code, sousNom: x.nom });
+      postes.push({ code: s.code + '|' + x.code, nom: x.nom, typeService: s.code, typeServiceNom: s.nom, serviceCode: x.code, serviceNom: x.nom });
     });
   });
   return postes;
 }
 
-/** Questions d'un service, dans l'ordre (déjà trié par le serveur). */
-function questionsDuService(codeService) {
-  return configuration().questions.filter(function (q) { return q.service === codeService; });
+/** Questions d'un type de service, dans l'ordre (déjà trié par le serveur). */
+function questionsDuTypeService(codeTypeService) {
+  return configuration().questions.filter(function (q) { return q.typeService === codeTypeService; });
 }
 
-/** Fiche de l'agent connecté pour ce site, ce service et cette date (ou null). */
-function chercherFicheDuJour(codeEtab, codeService, date) {
+/** Fiche de l'agent connecté pour ce site, ce type de service et cette date (ou null). */
+function chercherFicheDuJour(codeEtab, codeTypeService, date) {
   var agent = agentConnecte();
   var fiches = toutesLesFiches().filter(function (f) {
-    return f.etabCode === codeEtab && cleDuPoste(f) === codeService && f.dateVisite === date &&
+    return f.etabCode === codeEtab && cleDuPoste(f) === codeTypeService && f.dateVisite === date &&
       f.agentCode === agent.code && f.statut !== 'SUPPRIMEE';
   });
   return fiches.length > 0 ? fiches[0] : null;
 }
 
-/** Fiche VALIDÉE d'un autre agent pour ce site, ce service et cette date (ou null). */
-function chercherFicheDuJourCollegue(codeEtab, codeService, date) {
+/** Fiche VALIDÉE d'un autre agent pour ce site, ce type de service et cette date (ou null). */
+function chercherFicheDuJourCollegue(codeEtab, codeTypeService, date) {
   var agent = agentConnecte();
   var fiches = toutesLesFiches().filter(function (f) {
-    return f.etabCode === codeEtab && cleDuPoste(f) === codeService && f.dateVisite === date &&
+    return f.etabCode === codeEtab && cleDuPoste(f) === codeTypeService && f.dateVisite === date &&
       f.agentCode !== agent.code && f.statut === 'VALIDEE';
   });
   return fiches.length > 0 ? fiches[0] : null;

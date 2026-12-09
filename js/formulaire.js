@@ -1,9 +1,9 @@
 /*
   =====================================================================
-  ÉCRAN « FORMULAIRE » : dessine et lit le formulaire d'un service
+  ÉCRAN « FORMULAIRE » : dessine et lit le formulaire d'un type de service
   =====================================================================
   Le formulaire n'est écrit nulle part en HTML : il est FABRIQUÉ à partir
-  de la liste des questions du service (onglet Questions du Google Sheet).
+  de la liste des questions du type de service (onglet Questions du Google Sheet).
   Pour chaque question, la fonction htmlQuestion() choisit le bon champ
   selon le TYPE :
 
@@ -40,7 +40,7 @@
 var ficheCourante = null;        // la fiche en cours de saisie
 var ficheModifiee = false;       // true dès que l'agent a changé quelque chose
 var sectionCourante = 0;         // numéro de la section affichée (0 = la première)
-var fichePrecedente = null;      // dernière fiche validée de ce service : rappel de ses réponses
+var fichePrecedente = null;      // dernière fiche validée de ce type de service : rappel de ses réponses
 var ficheJusteValidee = null;    // id de la fiche qui vient d'être validée (bandeau sur l'accueil)
 
 /**
@@ -69,7 +69,7 @@ function ouvrirFormulaire(idFiche, nouvelleFiche) {
  */
 function sectionsDuFormulaire() {
   var sections = [];
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+  questionsDuTypeService(ficheCourante.typeServiceCode).forEach(function (q) {
     var nom = q.sousSection || 'Questions';
     var derniere = sections[sections.length - 1];
     if (!derniere || derniere.nom !== nom) sections.push({ nom: nom, questions: [] });
@@ -106,7 +106,7 @@ function dessinerFormulaire(numeroSection) {
     '  <div class="ligne-entete">' +
     '    <button class="bouton-retour" onclick="quitterFormulaire()" aria-label="Retour">‹</button>' +
     '    <div class="titre-fiche"><strong>' + echapper(libelleService(f)) + '</strong>' +
-    '      <span class="petit">' + echapper(f.etabNom) + ' · ' + questionsDuService(f.serviceCode).length + ' questions</span></div>' +
+    '      <span class="petit">' + echapper(f.etabNom) + ' · ' + questionsDuTypeService(f.typeServiceCode).length + ' questions</span></div>' +
     '    <span class="petit sauvegarde">✔ Sauvegardé</span>' +
     '  </div>' +
     '  <div class="etapes">';
@@ -163,11 +163,11 @@ function basculerListeSections() {
   document.getElementById('bouton-sections').setAttribute('aria-expanded', String(!liste.hidden));
 }
 
-/** La dernière fiche validée du même établissement et du même service, avant celle-ci (ou null). */
+/** La dernière fiche validée du même établissement et du même type de service, avant celle-ci (ou null). */
 function chercherFichePrecedente(fiche) {
   var precedentes = toutesLesFiches().filter(function (f) {
     return f.id !== fiche.id && f.statut === 'VALIDEE' && f.etabCode === fiche.etabCode &&
-      cleDuPoste(f) === cleDuPoste(fiche) && f.dateVisite <= fiche.dateVisite;   // même sous-service
+      cleDuPoste(f) === cleDuPoste(fiche) && f.dateVisite <= fiche.dateVisite;   // même service
   }).sort(function (a, b) { return a.dateVisite < b.dateVisite ? 1 : -1; });
   return precedentes.length > 0 ? precedentes[0] : null;
 }
@@ -327,7 +327,7 @@ function lireReponsesDuFormulaire() {
   var formulaire = document.getElementById('formulaire');
   var reponses = {};
 
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+  questionsDuTypeService(ficheCourante.typeServiceCode).forEach(function (q) {
     var r = {};
 
     if (q.type === 'OUI_NON' || q.type === 'OUI_NON_NOMBRE' || q.type === 'CHOIX') {
@@ -386,7 +386,7 @@ function contientChoixAutre(valeur) {
  * et met à jour la barre de progression.
  */
 function mettreAJourAffichage(reponses) {
-  var questions = questionsDuService(ficheCourante.serviceCode);
+  var questions = questionsDuTypeService(ficheCourante.typeServiceCode);
   // Règles de l'onglet Alertes, rangées par question : { 'Q7': règle, ... }
   var regles = tdbReglesParQuestion((configuration() || {}).alertes || []);
 
@@ -498,9 +498,9 @@ function conditionRemplie(condition, reponses) {
  * une entrée par question concernée, dans l'ordre des questions (la première ouvre sa section).
  */
 function erreursDeCoherence(reponses) {
-  var ordre = questionsDuService(ficheCourante.serviceCode).map(function (q) { return q.id; });
+  var ordre = questionsDuTypeService(ficheCourante.typeServiceCode).map(function (q) { return q.id; });
   var erreurs = [];
-  incoherencesDeLaFiche({ serviceCode: ficheCourante.serviceCode, reponses: reponses }, configuration()).forEach(function (x) {
+  incoherencesDeLaFiche({ typeServiceCode: ficheCourante.typeServiceCode, reponses: reponses }, configuration()).forEach(function (x) {
     x.ids.forEach(function (id) {
       if (!erreurs.some(function (e) { return e.id === id && e.message === x.message; })) erreurs.push({ id: id, message: x.message, niveau: x.niveau });
     });
@@ -510,7 +510,7 @@ function erreursDeCoherence(reponses) {
 
 function verifierReponses(reponses) {
   var erreurs = [];
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+  questionsDuTypeService(ficheCourante.typeServiceCode).forEach(function (q) {
     if (!questionVisible(q, reponses)) return; // une question cachée n'est jamais obligatoire
     var r = reponses[q.id] || {};
 
@@ -537,7 +537,7 @@ function verifierReponses(reponses) {
   });
   // Colonne « Message d'erreur » : remplace les messages automatiques de la question (une seule fois)
   var parId = {};
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) { parId[q.id] = q; });
+  questionsDuTypeService(ficheCourante.typeServiceCode).forEach(function (q) { parId[q.id] = q; });
   return erreurs.filter(function (e, i) {
     if (!parId[e.id].messageErreur) return true;
     e.message = parId[e.id].messageErreur;
@@ -579,7 +579,7 @@ async function enregistrerFiche(valider) {
   var reponses = lireReponsesDuFormulaire();
 
   // On ne garde pas les réponses des questions cachées
-  questionsDuService(ficheCourante.serviceCode).forEach(function (q) {
+  questionsDuTypeService(ficheCourante.typeServiceCode).forEach(function (q) {
     if (!questionVisible(q, reponses)) delete reponses[q.id];
   });
 
@@ -627,7 +627,7 @@ async function enregistrerFiche(valider) {
   if (valider) {
     fiche.statut = 'VALIDEE';
     fiche.etatEnvoi = 'a_envoyer';
-    retenirFonctionParDefaut(fiche.serviceCode, fiche.sousServiceCode);
+    retenirTypeServiceParDefaut(fiche.typeServiceCode, fiche.serviceCode);
     if (configuration().params.captureGps && !fiche.lat) {
       var position = await obtenirPosition();
       if (position) {
@@ -648,7 +648,7 @@ async function enregistrerFiche(valider) {
   else afficherMessage('Brouillon enregistré.');
 
   if (valider) synchroniser(false);
-  afficherEcranChoix(); // retour au choix des services : l'agent enchaîne avec le service suivant
+  afficherEcranChoix(); // retour au choix des types de service : l'agent enchaîne avec le type de service suivant
 }
 
 /**
@@ -701,7 +701,7 @@ function obtenirPosition() {
 function pointsARegler(fiche) {
   var regles = tdbReglesParQuestion(configuration().alertes || []);
   var points = [];
-  questionsDuService(fiche.serviceCode).forEach(function (q) {
+  questionsDuTypeService(fiche.typeServiceCode).forEach(function (q) {
     if (!regles[q.id] || !fiche.reponses[q.id]) return;
     var constat = tdbConstat(fiche, q, regles[q.id]);
     if (constat && constat.anomalie && (constat.niveau === 'CRITIQUE' || constat.niveau === 'IMPORTANT')) {

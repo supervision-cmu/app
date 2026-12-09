@@ -11,10 +11,10 @@
 
   ENTRÉE : calculerTableauDeBord({
     fiches:  [ fiche, ... ]            (format habituel : id, dateVisite, etabCode, reponses...)
-    config:  { questions, services, etablissements, indicateurs, alertes }
-    filtres: { jours: 30, service: '', etab: [] }   ('' ou [] = tous ; etab = liste de codes)
+    config:  { questions, types de service, etablissements, indicateurs, alertes }
+    filtres: { jours: 30, type de service: '', etab: [] }   ('' ou [] = tous ; etab = liste de codes)
     aujourdhui: '2026-12-03',
-    agents:  [ { code, nom, role, etablissements, fonction, sousService }, ... ]   agents (activité, alertes)
+    agents:  [ { code, nom, role, etablissements, typeService, service }, ... ]   agents (activité, alertes)
     contacts: { 'A001': '2026-12-03T08:00:00.000Z', ... } ou null
               (dernière synchronisation de chaque agent ; connue du serveur seulement)
   })
@@ -55,26 +55,26 @@
 */
 
 /* ---------------------------------------------------------------------
- *  SOUS-SERVICES (onglet SousServices) : une grande fonction (URGENCES) peut être découpée,
- *  par établissement, en sous-services (Urgence de médecine, Urgence de pédiatrie...).
- *  La fiche garde serviceCode = la grande fonction (ses questions) et ajoute sousServiceCode / Nom.
- *  Une fiche sans sous-service = la grande fonction elle-même, comme avant.
+ *  SERVICES (onglet Services) : un type de service (URGENCES) peut être découpé,
+ *  par établissement, en services (Urgence de médecine, Urgence de pédiatrie...).
+ *  La fiche garde typeServiceCode = le type de service (ses questions) et ajoute serviceCode / Nom.
+ *  Une fiche sans service = le type de service lui-même, comme avant.
  * --------------------------------------------------------------------- */
 
-/** Clé du « poste » d'une fiche : 'URGENCES|URG_PED', ou 'ACCUEIL|ACCUEIL' sans sous-service. */
+/** Clé du « poste » d'une fiche : 'URGENCES|URG_PED', ou 'ACCUEIL|ACCUEIL' sans service. */
 function cleDuPoste(f) {
-  return f.serviceCode + '|' + (f.sousServiceCode || f.serviceCode);
+  return f.typeServiceCode + '|' + (f.serviceCode || f.typeServiceCode);
 }
 
 /** Nom affiché : « Urgences · Urgence de pédiatrie », ou « Accueil ». */
 function libelleService(f) {
-  return f.sousServiceNom ? f.serviceNom + ' · ' + f.sousServiceNom : f.serviceNom;
+  return f.serviceNom ? f.typeServiceNom + ' · ' + f.serviceNom : f.typeServiceNom;
 }
 
-/** Filtre « service » des écrans : '' = tout ; 'URGENCES' = toute la fonction ; 'URGENCES|URG_PED' = ce sous-service. */
+/** Filtre « type de service » des écrans : '' = tout ; 'URGENCES' = tout le type de service ; 'URGENCES|URG_PED' = ce service. */
 function serviceCorrespond(f, filtre) {
   if (!filtre) return true;
-  return filtre.indexOf('|') < 0 ? f.serviceCode === filtre : cleDuPoste(f) === filtre;
+  return filtre.indexOf('|') < 0 ? f.typeServiceCode === filtre : cleDuPoste(f) === filtre;
 }
 
 /**
@@ -109,44 +109,44 @@ function listeDEtabs(valeur) {
 /**
  * L'agent fait-il partie des filtres ? (activité des agents, alerte « non synchronisé »)
  * - Établissement : au moins un de ses établissements dans la liste filtrée.
- * - Service : son service par défaut ; avec un sous-service filtré, son sous-service aussi.
+ * - Type de service : son type de service par défaut ; avec un service filtré, son service aussi.
  * Un ancien serveur n'envoie pas ces informations (undefined) : l'agent est alors gardé.
  */
 function agentCorrespond(a, filtres) {
   if (filtres.etab && filtres.etab.length && a.etablissements &&
       !a.etablissements.some(function (c) { return filtres.etab.indexOf(c) >= 0; })) return false;
-  if (filtres.service && a.fonction !== undefined) {
-    var cle = filtres.service.indexOf('|') < 0 ? a.fonction : a.fonction + '|' + (a.sousService || '');
-    if (cle !== filtres.service) return false;
+  if (filtres.typeService && a.typeService !== undefined) {
+    var cle = filtres.typeService.indexOf('|') < 0 ? a.typeService : a.typeService + '|' + (a.service || '');
+    if (cle !== filtres.typeService) return false;
   }
   return true;
 }
 
 /**
- * Avec un filtre service : seulement les établissements qui proposent ce service
- * (colonne Services de l'onglet Etablissements, vide = tous) et, pour un sous-service, qui l'ont.
+ * Avec un filtre type de service : seulement les établissements qui proposent ce type de service
+ * (colonne Types de service de l'onglet Etablissements, vide = tous) et, pour un service, qui l'ont.
  */
 function etablissementsDuService(config, etablissements, filtre) {
   if (!filtre) return etablissements;
   var morceaux = filtre.split('|');
   return etablissements.filter(function (e) {
-    if (e.services && e.services.length && e.services.indexOf(morceaux[0]) < 0) return false;
+    if (e.typesService && e.typesService.length && e.typesService.indexOf(morceaux[0]) < 0) return false;
     if (morceaux[1]) {
-      return (config.sousServices || []).some(function (s) { return s.etab === e.code && s.fonction === morceaux[0] && s.code === morceaux[1]; });
+      return (config.services || []).some(function (s) { return s.etab === e.code && s.typeService === morceaux[0] && s.code === morceaux[1]; });
     }
     return true;
   });
 }
 
-/** Nom affiché du filtre service : « Urgences », « Urgences · Urgence de pédiatrie » ; '' sans filtre. */
+/** Nom affiché du filtre type de service : « Urgences », « Urgences · Urgence de pédiatrie » ; '' sans filtre. */
 function nomDuFiltreService(config, filtre) {
   if (!filtre) return '';
   var morceaux = filtre.split('|');
-  var s = (config.services || []).filter(function (x) { return x.code === morceaux[0]; })[0];
+  var s = (config.typesService || []).filter(function (x) { return x.code === morceaux[0]; })[0];
   var nom = s ? s.nom : morceaux[0];
   if (!morceaux[1]) return nom;
-  var sous = (config.sousServices || []).filter(function (x) { return x.fonction === morceaux[0] && x.code === morceaux[1]; })[0];
-  return nom + ' · ' + (sous ? sous.nom : morceaux[1]);
+  var service = (config.services || []).filter(function (x) { return x.typeService === morceaux[0] && x.code === morceaux[1]; })[0];
+  return nom + ' · ' + (service ? service.nom : morceaux[1]);
 }
 
 /* ---------------------------------------------------------------------
@@ -181,7 +181,7 @@ function incoherencesDeLaFiche(fiche, config) {
   var resultat = [];
   (config.controles || []).forEach(function (c) {
     var ids = c.gauche.concat(c.droite);
-    if (!ids.every(function (id) { return parId[id] && parId[id].service === fiche.serviceCode; })) return;
+    if (!ids.every(function (id) { return parId[id] && parId[id].typeService === fiche.typeServiceCode; })) return;
     var somme = function (liste) {
       var total = 0;
       for (var i = 0; i < liste.length; i++) {
@@ -220,14 +220,14 @@ function messageDuControle(c, parId, gauche, droite) {
     (c.nombre !== null ? c.nombre : noms(c.droite) + ' (' + droite + ')') + '.';
 }
 
-/** Choix du filtre « service » : chaque grande fonction, puis ses sous-services (« — Urgence de pédiatrie »). */
+/** Choix du filtre « type de service » : chaque type de service, puis ses services (« — Urgence de pédiatrie »). */
 function choixDuFiltreService(config) {
   var choix = [];
-  config.services.forEach(function (s) {
+  config.typesService.forEach(function (s) {
     choix.push({ valeur: s.code, nom: s.nom });
     var vus = {};
-    (config.sousServices || []).forEach(function (x) {
-      if (x.fonction !== s.code || vus[x.code]) return;
+    (config.services || []).forEach(function (x) {
+      if (x.typeService !== s.code || vus[x.code]) return;
       vus[x.code] = true;
       choix.push({ valeur: s.code + '|' + x.code, nom: '— ' + x.nom });
     });
@@ -247,15 +247,15 @@ function calculerTableauDeBord(donnees) {
   config.questions.forEach(function (q) { questionsParId[q.id] = q; });
 
   // Établissements concernés par le filtre
-  // (avec un filtre service : seulement ceux qui proposent ce service ; voir etablissementsDuService)
+  // (avec un filtre type de service : seulement ceux qui proposent ce type de service ; voir etablissementsDuService)
   var etablissements = etablissementsDuService(config, config.etablissements.filter(function (e) {
     return etabCorrespond(e.code, filtres.etab);
-  }), filtres.service);
+  }), filtres.typeService);
 
-  // Fiches validées du bon lieu / service (ou sous-service), toutes dates : sert à l'ÉTAT ACTUEL
-  // (anomalies, équipements, alerte « non visité » : avec un filtre service, c'est CE service qui doit être visité)
+  // Fiches validées du bon lieu / type de service (ou service), toutes dates : sert à l'ÉTAT ACTUEL
+  // (anomalies, équipements, alerte « non visité » : avec un filtre type de service, c'est CE type de service qui doit être visité)
   var fichesLieu = donnees.fiches.filter(function (f) {
-    return f.statut === 'VALIDEE' && etabCorrespond(f.etabCode, filtres.etab) && serviceCorrespond(f, filtres.service);
+    return f.statut === 'VALIDEE' && etabCorrespond(f.etabCode, filtres.etab) && serviceCorrespond(f, filtres.typeService);
   });
 
   // Fiches aux chiffres incohérents (contrôle BLOQUANT non respecté) : écartées de TOUS les calculs, listées à part.
@@ -277,10 +277,10 @@ function calculerTableauDeBord(donnees) {
     return f.dateVisite >= debut && f.dateVisite <= aujourdhui;
   });
 
-  // Dernière fiche de chaque établissement pour chaque service : derniere['E001|ACCUEIL'] = fiche
+  // Dernière fiche de chaque établissement pour chaque type de service : derniere['E001|ACCUEIL'] = fiche
   var derniere = {};
   fichesLieu.slice().sort(tdbPlusRecenteDabord).forEach(function (f) {
-    var cle = f.etabCode + '|' + f.serviceCode;   // par grande fonction : l'équipement est celui du service
+    var cle = f.etabCode + '|' + f.typeServiceCode;   // par type de service : l'équipement est celui du type de service
     if (!derniere[cle]) derniere[cle] = f;
   });
 
@@ -299,7 +299,7 @@ function calculerTableauDeBord(donnees) {
   // Incidents récurrents : des états, affichés en rouge avec les anomalies ouvertes
   resultat.anomalies.recurrents = tdbIncidentsRecurrents(fichesLieu, config.questions, reglesParQuestion, aujourdhui, config.params);
   var estRecurrent = {};
-  // Clé par sous-service (poste) : une récurrence en médecine ne marque pas l'incident de pédiatrie
+  // Clé par service (poste) : une récurrence en médecine ne marque pas l'incident de pédiatrie
   resultat.anomalies.recurrents.forEach(function (r) { estRecurrent[r.etabCode + '|' + r.poste + '|' + r.questionId] = true; });
   resultat.anomalies.resume.incidents = 0;
   resultat.anomalies.resume.recurrents = resultat.anomalies.recurrents.length;
@@ -309,7 +309,7 @@ function calculerTableauDeBord(donnees) {
   });
   resultat.chiffresCles = tdbChiffresCles(fichesPeriode, etablissements, questionsParId);
   resultat.alertes = tdbAlertes(config.alertes || [], etablissements, fichesLieu,
-                                aujourdhui, agentsFiltres, donnees.contacts, filtres, nomDuFiltreService(config, filtres.service));
+                                aujourdhui, agentsFiltres, donnees.contacts, filtres, nomDuFiltreService(config, filtres.typeService));
   resultat.indicateurs = tdbIndicateurs(indicateurs, fichesPeriode, questionsParId);
   resultat.parEtablissement = tdbParEtablissement(indicateurs, fichesPeriode, etablissements, questionsParId);
   resultat.parEtablissement.forEach(function (e) {
@@ -329,7 +329,7 @@ function calculerTableauDeBord(donnees) {
  *   ouvertes : anomalies toujours présentes à la dernière visite (quelle que soit la période)
  *   resolues : anomalies résolues PENDANT la période choisie
  *   resume   : { ouvertes, critiques, nouvelles, resolues, delaiMoyenResolution }
- *  Une anomalie = { etabCode, etabNom, serviceCode, serviceNom, questionId, libelle, niveau, message,
+ *  Une anomalie = { etabCode, etabNom, typeServiceCode, typeServiceNom, questionId, libelle, niveau, message,
  *                   statut ('OUVERTE' / 'RESOLUE'), debut, derniereConstatation, fin,
  *                   nbConstats, valeur, agent, resoluPar, jours }
  * --------------------------------------------------------------------- */
@@ -349,16 +349,16 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
 
   chronologie.forEach(function (f) {
     suivies.forEach(function (q) {
-      if (q.service !== f.serviceCode) return;
+      if (q.typeService !== f.typeServiceCode) return;
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;                 // question non répondue lors de cette visite
 
-      var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;   // chaque sous-service a ses anomalies
+      var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;   // chaque service a ses anomalies
       var anomalie = enCours[cle];
       if (constat.anomalie) {
         if (!anomalie) {                            // nouvelle anomalie
           anomalie = {
-            etabCode: f.etabCode, etabNom: f.etabNom, serviceCode: f.serviceCode, serviceNom: libelleService(f),
+            etabCode: f.etabCode, etabNom: f.etabNom, typeServiceCode: f.typeServiceCode, typeServiceNom: libelleService(f),
             questionId: q.id, libelle: q.libelle, statut: 'OUVERTE', debut: f.dateVisite, fin: '', nbConstats: 0
           };
           enCours[cle] = anomalie;
@@ -404,7 +404,7 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
 /**
  * INCIDENTS (règles de suivi EVENEMENT) sur la période.
  * Un groupe par établissement et par question :
- *  { etabCode, etabNom, serviceNom, questionId, libelle, niveau, message,
+ *  { etabCode, etabNom, typeServiceNom, questionId, libelle, niveau, message,
  *    nbIncidents, nbVisites, total (somme des nombres, ex. patients concernés),
  *    premier, dernier, dates: [...],
  *    suite: [{ date, incident: true/false, ficheId }, ...]  (chaque fiche de la période, dans l'ordre),
@@ -420,13 +420,13 @@ function tdbIncidents(fiches, questions, reglesParQuestion, aujourdhui, debutPer
   fiches.forEach(function (f) {
     if (f.dateVisite < debutPeriode || f.dateVisite > aujourdhui) return;   // seulement la période
     evenements.forEach(function (q) {
-      if (q.service !== f.serviceCode) return;
+      if (q.typeService !== f.typeServiceCode) return;
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;
       var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;
       var g = groupes[cle];
       if (!g) {
-        g = { etabCode: f.etabCode, etabNom: f.etabNom, serviceNom: libelleService(f), poste: cleDuPoste(f), questionId: q.id, libelle: q.libelle,
+        g = { etabCode: f.etabCode, etabNom: f.etabNom, typeServiceNom: libelleService(f), poste: cleDuPoste(f), questionId: q.id, libelle: q.libelle,
               niveau: constat.niveau, message: constat.message, nbIncidents: 0, nbVisites: 0, total: 0,
               premier: '', dernier: '', dates: [], suite: [] };
         groupes[cle] = g;
@@ -483,7 +483,7 @@ function tdbIncidentsRecurrents(fiches, questions, reglesParQuestion, aujourdhui
   fiches.forEach(function (f) {
     if (f.dateVisite > aujourdhui) return;
     evenements.forEach(function (q) {
-      if (q.service !== f.serviceCode) return;
+      if (q.typeService !== f.typeServiceCode) return;
       var constat = tdbConstat(f, q, reglesParQuestion[q.id]);
       if (constat === null) return;
       var cle = f.etabCode + '|' + cleDuPoste(f) + '|' + q.id;
@@ -502,7 +502,7 @@ function tdbIncidentsRecurrents(fiches, questions, reglesParQuestion, aujourdhui
     var dernier = incidents[incidents.length - 1];
     liste.push({
       type: 'INCIDENT', etabCode: h.fiche.etabCode, etabNom: h.fiche.etabNom,
-      serviceCode: h.fiche.serviceCode, serviceNom: libelleService(h.fiche), poste: cleDuPoste(h.fiche), questionId: h.q.id, libelle: h.q.libelle,
+      typeServiceCode: h.fiche.typeServiceCode, typeServiceNom: libelleService(h.fiche), poste: cleDuPoste(h.fiche), questionId: h.q.id, libelle: h.q.libelle,
       niveau: dernier.niveau, message: dernier.message, statut: 'OUVERTE',
       debut: incidents[0].date, derniereConstatation: dernier.date, ficheId: dernier.ficheId,
       nbConstats: incidents.length, fenetre: dernieres,
@@ -547,7 +547,7 @@ function anomaliesDeLaFiche(fiche, config) {
   var regles = tdbReglesParQuestion(config.alertes || []);
   var resultat = [];
   config.questions.forEach(function (q) {
-    if (q.service !== fiche.serviceCode) return;
+    if (q.typeService !== fiche.typeServiceCode) return;
     if (!regles[q.id] && !(q.reponseAttendue && (q.type === 'OUI_NON' || q.type === 'OUI_NON_NOMBRE'))) return;
     var constat = tdbConstat(fiche, q, regles[q.id]);
     if (constat && constat.anomalie) resultat.push({ questionId: q.id, niveau: constat.niveau, message: constat.message });
@@ -592,7 +592,7 @@ function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, cont
     var cible = String(regle.question || '').toUpperCase();
 
     if (cible === 'VISITE') {
-      // Date de la dernière visite de chaque établissement (du service filtré, sinon tous services)
+      // Date de la dernière visite de chaque établissement (du type de service filtré, sinon tous types de service)
       var derniereVisite = {};
       fichesLieu.forEach(function (f) {
         if (!derniereVisite[f.etabCode] || f.dateVisite > derniereVisite[f.etabCode]) derniereVisite[f.etabCode] = f.dateVisite;
@@ -634,12 +634,12 @@ function tdbAlertes(regles, etablissements, fichesLieu, aujourdhui, agents, cont
   return alertes;
 }
 
-function tdbNouvelleAlerte(regle, etablissement, service, date, agent, detail) {
+function tdbNouvelleAlerte(regle, etablissement, typeService, date, agent, detail) {
   return {
     niveau: String(regle.niveau || 'IMPORTANT').toUpperCase(),
     message: regle.message,
     etablissement: etablissement,
-    service: service,
+    typeService: typeService,
     date: date,
     agent: agent,
     detail: detail
@@ -684,7 +684,7 @@ function tdbSomme(fiches, ids, questionsParId) {
     var trouve = false;
     (ids || []).forEach(function (id) {
       var q = questionsParId[id];
-      if (!q || q.service !== f.serviceCode) return;
+      if (!q || q.typeService !== f.typeServiceCode) return;
       var n = tdbNombre(f, q);
       if (n !== null) { somme += n; nb++; trouve = true; }
     });
@@ -733,7 +733,7 @@ function tdbEquipements(indicateurs, etablissements, derniere, questionsParId) {
     var auMoinsUne = false;
     colonnes.forEach(function (i) {
       var q = questionsParId[i.numerateur[0]];
-      var f = derniere[e.code + '|' + q.service];
+      var f = derniere[e.code + '|' + q.typeService];
       var texte = f ? tdbTexte(f, q) : '';
       if (texte !== 'OUI' && texte !== 'NON') { cases[i.id] = null; return; }
       var attendue = q.reponseAttendue || 'OUI';
@@ -801,7 +801,7 @@ function tdbConformiteFiche(fiche, questionsParId) {
   var total = 0, ok = 0;
   Object.keys(fiche.reponses || {}).forEach(function (id) {
     var q = questionsParId[id];
-    if (!q || !q.reponseAttendue || q.service !== fiche.serviceCode) return;
+    if (!q || !q.reponseAttendue || q.typeService !== fiche.typeServiceCode) return;
     var v = fiche.reponses[id].valeur;
     if (v !== 'OUI' && v !== 'NON') return;
     total++;

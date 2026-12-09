@@ -7,7 +7,7 @@
   Ce fichier-ci se contente de les AFFICHER.
 
   BUT PRINCIPAL : le SUIVI DES DYSFONCTIONNEMENTS (anomalies).
-    - un AGENT suit les anomalies de son périmètre (son établissement, tous services,
+    - un AGENT suit les anomalies de son périmètre (son établissement, tous types de service,
       colonne Etablissements de l'onglet Agents) ;
     - un SUPERVISEUR suit les anomalies de tous les centres.
 
@@ -28,7 +28,7 @@
 */
 
 // Filtres choisis (gardés quand on change d'écran). '' = tous.
-var tdbFiltres = { jours: '30', service: '', etab: [] };   // etab : liste de codes, [] = tous
+var tdbFiltres = { jours: '30', typeService: '', etab: [] };   // etab : liste de codes, [] = tous
 var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
@@ -37,7 +37,7 @@ var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'I
 /** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
 async function afficherTableauDeBord() {
   afficherEcran('ecran-tableau');
-  appliquerFiltresParDefaut();   // sous-service, sinon fonction, sinon établissement de l'agent (liste.js)
+  appliquerFiltresParDefaut();   // service, sinon type de service, sinon établissement de l'agent (liste.js)
   if (sansEtablissement()) {   // colonne Etablissements vide : rien à suivre
     document.getElementById('ecran-tableau').innerHTML = '<h2>Tableau de bord</h2>' + htmlSansEtablissement();
     return;
@@ -150,18 +150,18 @@ function fusionnerDonnees(ancien, reponse) {
 
 /**
  * Transforme les fiches COMPACTES du serveur en fiches normales (même forme que celles du téléphone).
- * Compacte : [id, dateVisite, etabCode, serviceCode, agentCode, modifieLe, statut, n°colonne, valeur, ...]
- * serviceCode peut porter le sous-service : 'URGENCES|URG_PED' (format v2).
+ * Compacte : [id, dateVisite, etabCode, typeServiceCode, agentCode, modifieLe, statut, n°colonne, valeur, ...]
+ * typeServiceCode peut porter le service : 'URGENCES|URG_PED' (format v2).
  */
 function fichesDepuisDonnees(donnees) {
   if (!donnees) return [];
   var config = configuration();
-  var questions = {}, etabs = {}, services = {};
+  var questions = {}, etabs = {}, typesService = {};
   config.questions.forEach(function (q) { questions[q.id] = q; });
   config.etablissements.forEach(function (e) { etabs[e.code] = e.nom; });
-  config.services.forEach(function (s) { services[s.code] = s.nom; });
-  var sousNoms = {};   // sousNoms['URGENCES|URG_PED'] = 'Urgence de pédiatrie'
-  (config.sousServices || []).forEach(function (x) { sousNoms[x.fonction + '|' + x.code] = x.nom; });
+  config.typesService.forEach(function (s) { typesService[s.code] = s.nom; });
+  var nomsDesServices = {};   // nomsDesServices['URGENCES|URG_PED'] = 'Urgence de pédiatrie'
+  (config.services || []).forEach(function (x) { nomsDesServices[x.typeService + '|' + x.code] = x.nom; });
   return Object.keys(donnees.fiches).map(function (id) {
     var l = donnees.fiches[id];
     var reponses = {};
@@ -169,11 +169,11 @@ function fichesDepuisDonnees(donnees) {
       var idQuestion = donnees.colonnes[l[i]];
       reponses[idQuestion] = reponseDepuisCompacte(l[i + 1], questions[idQuestion]);
     }
-    var morceaux = String(l[3]).split('|');   // 'URGENCES|URG_PED' -> fonction + sous-service
-    var sousCode = morceaux[1] || '';
+    var morceaux = String(l[3]).split('|');   // 'URGENCES|URG_PED' -> type de service + service
+    var serviceCode = morceaux[1] || '';
     return { id: l[0], dateVisite: l[1], etabCode: l[2], etabNom: etabs[l[2]] || l[2],
-             serviceCode: morceaux[0], serviceNom: services[morceaux[0]] || morceaux[0],
-             sousServiceCode: sousCode, sousServiceNom: sousCode ? (sousNoms[l[3]] || sousCode) : '',
+             typeServiceCode: morceaux[0], typeServiceNom: typesService[morceaux[0]] || morceaux[0],
+             serviceCode: serviceCode, serviceNom: serviceCode ? (nomsDesServices[l[3]] || serviceCode) : '',
              agentCode: l[4], agentNom: donnees.noms[l[4]] || l[4],
              modifieLe: l[5], statut: 'VALIDEE', reponses: reponses };
   });
@@ -214,7 +214,7 @@ function calculerEtAfficher() {
   var tableau = calculerTableauDeBord({
     fiches: fiches,
     config: configuration(),
-    filtres: { jours: Number(tdbFiltres.jours), service: tdbFiltres.service, etab: tdbFiltres.etab },
+    filtres: { jours: Number(tdbFiltres.jours), typeService: tdbFiltres.typeService, etab: tdbFiltres.etab },
     aujourdhui: aujourdhui(),
     agents: agents,
     contacts: tdbDonnees ? tdbDonnees.contacts : null   // connu du serveur seulement : alerte SYNCHRO
@@ -255,8 +255,8 @@ function htmlFiltresTableau() {
     optionTdb('365', '12 derniers mois', tdbFiltres.jours) +
     optionTdb('36500', 'Depuis le début', tdbFiltres.jours) + '</select>';
 
-  html += '<select onchange="changerFiltreTableau(\'service\', this.value)">' + optionTdb('', 'Tous les services', tdbFiltres.service);
-  choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.service); });
+  html += '<select onchange="changerFiltreTableau(\'typeService\', this.value)">' + optionTdb('', 'Tous les types de service', tdbFiltres.typeService);
+  choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.typeService); });
   html += '</select>';
 
   html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab) + '</select>';
@@ -409,7 +409,7 @@ function htmlSuiviAnomalies(a) {
           'dernier constat le ' + dateLisible(x.derniereConstatation) + ' par ' + x.agent
         : 'Du ' + dateLisible(x.debut) + ' au ' + dateLisible(x.fin) + ' (' + x.jours + ' j) · résolue, constat de ' + x.resoluPar;
       html += '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + '">' +
-        etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+        etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.typeServiceNom) +
         (x.message !== x.libelle ? '<div class="petit">' + echapper(x.libelle) + ' : ' + echapper(x.valeur) + '</div>' : '') +
         '<div class="petit">' + echapper(details) + '</div></li>';
     });
@@ -461,7 +461,7 @@ function htmlIncidentRecurrent(x) {
   }).join('');
   var fiche = lireFiche(x.ficheId);
   return '<li class="anomalie niveau-' + echapper(x.niveau.toLowerCase()) + ' recurrent">' +
-    etiquetteNiveau(x.niveau) + ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span> <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+    etiquetteNiveau(x.niveau) + ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span> <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.typeServiceNom) +
     '<div class="frise">' + frise + '</div>' +
     '<div class="petit">' + x.nbConstats + ' incidents sur les ' + x.fenetre.length + ' dernières fiches · depuis le ' + dateLisible(x.debut) +
     ' · dernier le ' + dateLisible(x.derniereConstatation) + '</div>' +
@@ -498,7 +498,7 @@ function htmlIncident(x) {
 
   // Un incident récurrent garde sa gravité ; le fond et le badge RÉCURRENT passent en rouge
   return '<li class="incident niveau-' + echapper(x.niveau.toLowerCase()) + (x.recurrent ? ' recurrent' : '') + '"><details><summary>' +
-    etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.serviceNom) +
+    etiquetteNiveau(x.niveau) + ' <strong>' + echapper(x.message) + '</strong> · ' + echapper(x.typeServiceNom) +
     (x.recurrent ? ' <span class="etiquette-recurrent">⟳ RÉCURRENT</span>' : '') +
     '<div class="frise">' + frise + '</div>' +
     '<div class="petit">' + echapper(details) + '</div></summary>' +
@@ -543,7 +543,7 @@ function htmlAlertes(alertes) {
       echapper(g.message) + ' <span class="petit">(' + g.liste.length + ')</span></summary><ul>';
     g.liste.forEach(function (a) {
       html += '<li><strong>' + echapper(a.etablissement || a.agent) + '</strong>' +
-        (a.service ? ' · ' + echapper(a.service) : '') +
+        (a.typeService ? ' · ' + echapper(a.typeService) : '') +
         (a.date ? ' · ' + dateLisible(a.date) : '') +
         (a.etablissement && a.agent ? ' · ' + echapper(a.agent) : '') +
         ' <span class="petit">— ' + echapper(a.detail) + '</span></li>';
@@ -677,19 +677,19 @@ function htmlActiviteAgents(agents) {
 
 function exporterCsv() {
   var config = configuration();
-  // Mêmes filtres que l'écran : période, service, établissement
+  // Mêmes filtres que l'écran : période, type de service, établissement
   var debut = tdbDateMoinsJours(aujourdhui(), Number(tdbFiltres.jours) - 1);
   var fiches = fichesVisibles().filter(function (f) {
     return f.statut === 'VALIDEE' && f.dateVisite >= debut &&
-      serviceCorrespond(f, tdbFiltres.service) &&
+      serviceCorrespond(f, tdbFiltres.typeService) &&
       etabCorrespond(f.etabCode, tdbFiltres.etab);
   });
-  // Questions du service filtré ('URGENCES|URG_PED' -> celles d'URGENCES : un sous-service a la grille de son service)
-  var questions = config.questions.filter(function (q) { return !tdbFiltres.service || q.service === tdbFiltres.service.split('|')[0]; });
+  // Questions du type de service filtré ('URGENCES|URG_PED' -> celles d'URGENCES : un service a la grille de son type de service)
+  var questions = config.questions.filter(function (q) { return !tdbFiltres.typeService || q.typeService === tdbFiltres.typeService.split('|')[0]; });
 
   // Ligne de titres, puis une ligne par fiche, une colonne par question
   var lignes = [];
-  lignes.push(['Date visite', 'Établissement', 'Service', 'Agent', 'Conformité (%)'].concat(
+  lignes.push(['Date visite', 'Établissement', 'Type de service', 'Agent', 'Conformité (%)'].concat(
     questions.map(function (q) { return q.id + ' - ' + q.libelle; })));
 
   fiches.forEach(function (f) {
@@ -697,7 +697,7 @@ function exporterCsv() {
     var ligne = [f.dateVisite, f.etabNom, libelleService(f), f.agentNom, conformite === null ? '' : conformite];
     questions.forEach(function (q) {
       var r = f.reponses[q.id];
-      ligne.push(r && q.service === f.serviceCode ? texteReponse(q, r) : '');
+      ligne.push(r && q.typeService === f.typeServiceCode ? texteReponse(q, r) : '');
     });
     lignes.push(ligne);
   });

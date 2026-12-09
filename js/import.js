@@ -17,8 +17,8 @@ var importModele = null;         // { titres, champs, aide } envoyé par le serv
 var importLignes = null;         // lignes lues (objets { champ: valeur }) en attente d'import
 var importColonnesIgnorees = [];
 
-var TYPES_IMPORT = [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['SERVICES', 'Services'],
-  ['SOUS_SERVICES', 'Sous-services'], ['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'],
+var TYPES_IMPORT = [['AGENTS', 'Agents'], ['ETABLISSEMENTS', 'Établissements'], ['TYPES_SERVICE', 'Types de service'],
+  ['SERVICES', 'Services'], ['QUESTIONS', 'Questions'], ['CONTROLES', 'Contrôles'], ['ALERTES', 'Alertes'],
   ['INDICATEURS', 'Indicateurs'], ['FICHES', 'Fiches remplies sur papier']];
 
 var ADRESSE_SHEETJS = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';

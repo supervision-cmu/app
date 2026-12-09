@@ -83,7 +83,7 @@ function sauverEtatEcran() {
   try {
     sessionStorage.setItem('etatEcran', JSON.stringify({
       agent: agent.code, ecran: ecranVisible(), position: window.scrollY,
-      choixEtablissement: choixEtablissement, choixFonction: choixFonction, choixDate: choixDate,
+      choixEtablissement: choixEtablissement, choixTypeService: choixTypeService, choixDate: choixDate,
       filtreService: filtreService, filtreEtab: filtreEtab, filtreEtat: filtreEtat, filtreRecherche: filtreRecherche,
       tdbFiltres: tdbFiltres, tdbVueAnomalies: tdbVueAnomalies, adminOnglet: adminOnglet,
       filtresParDefautPour: filtresParDefautPour
@@ -103,11 +103,11 @@ function retrouverEtatEcran() {
   if (!etat || etat.agent !== agent.code) return false;
   if (etat.ecran === 'ecran-choix' && !peutCreerFiche()) return false;
   if (etat.ecran === 'ecran-admin' && agent.role !== 'ADMIN') return false;
-  choixEtablissement = etat.choixEtablissement || ''; choixFonction = etat.choixFonction === undefined ? null : etat.choixFonction;
+  choixEtablissement = etat.choixEtablissement || ''; choixTypeService = etat.choixTypeService === undefined ? null : etat.choixTypeService;
   choixDate = etat.choixDate || '';
   filtreService = etat.filtreService || ''; filtreEtab = etat.filtreEtab || []; filtreEtat = etat.filtreEtat || filtreEtat;
   filtreRecherche = etat.filtreRecherche || '';
-  if (etat.tdbFiltres) tdbFiltres = { jours: etat.tdbFiltres.jours || '30', service: etat.tdbFiltres.service || '', etab: etat.tdbFiltres.etab || [] };
+  if (etat.tdbFiltres) tdbFiltres = { jours: etat.tdbFiltres.jours || '30', typeService: etat.tdbFiltres.typeService || '', etab: etat.tdbFiltres.etab || [] };
   tdbVueAnomalies = etat.tdbVueAnomalies || tdbVueAnomalies;
   adminOnglet = etat.adminOnglet || 'AGENTS';
   filtresParDefautPour = etat.filtresParDefautPour || '';   // filtres choisis à la main : gardés
@@ -271,6 +271,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 document.getElementById('bandeau-demo').hidden = !MODE_DEMO;
+migrerNomenclature();   // données d'avant la v1.29 (stockage.js)
 
 if (agentConnecte() && configuration()) {
   demarrerApplication();

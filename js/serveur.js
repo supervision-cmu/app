@@ -26,7 +26,8 @@ async function appelerServeur(donnees, delaiSecondes) {
     var reponseHttp = await fetch(CONFIG.URL_API, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(donnees),
+      // nomenclature 2 : « type de service » / « service » (v1.29). Le serveur refuse une application plus ancienne.
+      body: JSON.stringify(Object.assign({ nomenclature: 2 }, donnees)),
       signal: controleur.signal
     });
     if (!reponseHttp.ok) {

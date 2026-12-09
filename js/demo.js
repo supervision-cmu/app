@@ -17,8 +17,8 @@ var AGENTS_DEMO = {
   // Un superviseur a ses établissements (une liste vide voudrait dire : aucun)
   'DEMO': { pin: '1234', code: 'DEMO', nom: 'Superviseur démo', role: 'SUPERVISEUR', etablissements: ['E001', 'E002', 'E003', 'E004', 'E005'] },
   // A001 a un PÉRIMÈTRE : il suit les anomalies des établissements E001 et E005, même relevées par ses collègues
-  // A001 : affecté aux Urgences (grande fonction sélectionnée par défaut dans Ma visite)
-  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'], fonction: 'URGENCES' },
+  // A001 : affecté aux Urgences (type de service sélectionnée par défaut dans Ma visite)
+  'A001': { pin: '1234', code: 'A001', nom: 'Agent démo', role: 'AGENT', etablissements: ['E001', 'E005'], typeService: 'URGENCES' },
   // ADMIN : ouvre la console d'administration (menu ☰ > Administration)
   'ADMIN': { pin: '1234', code: 'ADMIN', nom: 'Administrateur démo', role: 'ADMIN' }
 };
@@ -37,7 +37,7 @@ var CONFIG_DEMO = {
     recurrenceSeuil: 3,
     delaiResolutionJours: 7
   },
-  services: [
+  typesService: [
     { code: 'ACCUEIL', nom: 'Accueil', ordre: 1, description: 'Accueil et enregistrement des patients' },
     { code: 'URGENCES', nom: "Urgences", ordre: 2, description: "Service des urgences" },
     { code: 'CONSULTATION', nom: "Consultation", ordre: 3, description: "Consultations externes" },
@@ -47,90 +47,90 @@ var CONFIG_DEMO = {
     { code: 'PHARMACIE', nom: "Pharmacie", ordre: 7, description: "Médicaments et intrants de la pharmacie" }
   ],
   questions: [
-    { id: 'Q1', service: 'ACCUEIL', sousSection: '', ordre: 1, libelle: 'Présence de tous les agents d\'accueil programmés ce jour', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
-    { id: 'Q2', service: 'ACCUEIL', sousSection: '', ordre: 2, libelle: 'Affichage du programme des agents d\'accueil', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
-    { id: 'Q3', service: 'ACCUEIL', sousSection: '', ordre: 3, libelle: 'Engorgement de l\'accueil (longues files d\'attente)', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'NON', aide: '', min: null, max: null },
-    { id: 'Q4', service: 'ACCUEIL', sousSection: '', ordre: 4, libelle: 'Raisons des longues files d\'attente', type: 'CHOIX_MULTIPLE', choix: ['Agents d\'accueil en nombre insuffisant', 'Connexion internet défaillante', 'Autre à préciser'], obligatoire: true, commentaire: true, afficherSi: 'Q3=OUI', reponseAttendue: '', aide: 'Plusieurs réponses possibles', min: null, max: null },
-    { id: 'Q5', service: 'ACCUEIL', sousSection: '', ordre: 5, libelle: 'Disponibilité du stock de feuilles de soins', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
-    { id: 'Q6', service: 'ACCUEIL', sousSection: '', ordre: 6, libelle: 'Fonctionnalité de l\'imprimante', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
-    { id: 'Q7', service: 'ACCUEIL', sousSection: '', ordre: 7, libelle: 'Fonctionnalité du lecteur de carte FAMOCO', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
-    { id: 'Q8', service: 'ACCUEIL', sousSection: '', ordre: 8, libelle: 'Existence de clients CMU dont les cartes sont invalidées (délai de carence ou cotisations non à jour)', type: 'OUI_NON_NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'NON', aide: 'Si OUI, indiquez le nombre', min: 0, max: null },
-    { id: 'Q9', service: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 9, libelle: 'Nombre total de patients enregistrés la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
-    { id: 'Q10', service: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 10, libelle: 'Nombre total de patients assurés reçus la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
-    { id: 'Q11', service: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 11, libelle: 'Nombre de patients ayant bénéficié de la CMU', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
-    { id: 'Q12', service: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 12, libelle: 'Nombre de patients assurés CMU ayant reçu un numéro de transaction pour un autre service', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
-    { id: 'Q13', service: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 13, libelle: 'Nombre de patients CMU ayant bénéficié d\'une entente préalable pour l\'hospitalisation la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
+    { id: 'Q1', typeService: 'ACCUEIL', sousSection: '', ordre: 1, libelle: 'Présence de tous les agents d\'accueil programmés ce jour', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
+    { id: 'Q2', typeService: 'ACCUEIL', sousSection: '', ordre: 2, libelle: 'Affichage du programme des agents d\'accueil', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
+    { id: 'Q3', typeService: 'ACCUEIL', sousSection: '', ordre: 3, libelle: 'Engorgement de l\'accueil (longues files d\'attente)', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'NON', aide: '', min: null, max: null },
+    { id: 'Q4', typeService: 'ACCUEIL', sousSection: '', ordre: 4, libelle: 'Raisons des longues files d\'attente', type: 'CHOIX_MULTIPLE', choix: ['Agents d\'accueil en nombre insuffisant', 'Connexion internet défaillante', 'Autre à préciser'], obligatoire: true, commentaire: true, afficherSi: 'Q3=OUI', reponseAttendue: '', aide: 'Plusieurs réponses possibles', min: null, max: null },
+    { id: 'Q5', typeService: 'ACCUEIL', sousSection: '', ordre: 5, libelle: 'Disponibilité du stock de feuilles de soins', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
+    { id: 'Q6', typeService: 'ACCUEIL', sousSection: '', ordre: 6, libelle: 'Fonctionnalité de l\'imprimante', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
+    { id: 'Q7', typeService: 'ACCUEIL', sousSection: '', ordre: 7, libelle: 'Fonctionnalité du lecteur de carte FAMOCO', type: 'OUI_NON', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'OUI', aide: '', min: null, max: null },
+    { id: 'Q8', typeService: 'ACCUEIL', sousSection: '', ordre: 8, libelle: 'Existence de clients CMU dont les cartes sont invalidées (délai de carence ou cotisations non à jour)', type: 'OUI_NON_NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: 'NON', aide: 'Si OUI, indiquez le nombre', min: 0, max: null },
+    { id: 'Q9', typeService: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 9, libelle: 'Nombre total de patients enregistrés la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
+    { id: 'Q10', typeService: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 10, libelle: 'Nombre total de patients assurés reçus la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
+    { id: 'Q11', typeService: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 11, libelle: 'Nombre de patients ayant bénéficié de la CMU', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
+    { id: 'Q12', typeService: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 12, libelle: 'Nombre de patients assurés CMU ayant reçu un numéro de transaction pour un autre service', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
+    { id: 'Q13', typeService: 'ACCUEIL', sousSection: 'Fréquentation de la veille', ordre: 13, libelle: 'Nombre de patients CMU ayant bénéficié d\'une entente préalable pour l\'hospitalisation la veille', type: 'NOMBRE', choix: [], obligatoire: true, commentaire: true, afficherSi: '', reponseAttendue: '', aide: '', min: 0, max: null },
     // Questions des autres services (même contenu que configuration/Questions_a_coller.tsv)
-    {"id": "U1", "service": "URGENCES", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U2", "service": "URGENCES", "sousSection": "", "ordre": 2, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service qui ne l'utilisent pas", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U3", "service": "URGENCES", "sousSection": "", "ordre": 3, "libelle": "Disponibilité des référentiels (NGAMCI, CIM 10)", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "U4", "service": "URGENCES", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients reçus ce jour", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U5", "service": "URGENCES", "sousSection": "", "ordre": 5, "libelle": "Nombre de patients assurés CMU reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U6", "service": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 6, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U7", "service": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 7, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U8", "service": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U9", "service": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 9, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : actes d'urgence (AMI, ASFI)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U10", "service": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 10, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : autres (avis médical, actes chirurgicaux)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U11", "service": "URGENCES", "sousSection": "Orientation des patients", "ordre": 11, "libelle": "Nombre de patients ayant bénéficié d'une intervention", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U12", "service": "URGENCES", "sousSection": "Orientation des patients", "ordre": 12, "libelle": "Nombre de patients assurés CMU reçus aux urgences et référés dans un autre service du CHU avec entente préalable ou numéro de transaction", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "U13", "service": "URGENCES", "sousSection": "Orientation des patients", "ordre": 13, "libelle": "Nombre de patients assurés CMU reçus aux urgences et référés dans un autre service du CHU sans entente préalable", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C1", "service": "CONSULTATION", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C2", "service": "CONSULTATION", "sousSection": "", "ordre": 2, "libelle": "Nombre total d'assurés reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C3", "service": "CONSULTATION", "sousSection": "", "ordre": 3, "libelle": "Nombre d'assurés CMU reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C4", "service": "CONSULTATION", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients consultés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C5", "service": "CONSULTATION", "sousSection": "", "ordre": 5, "libelle": "Nombre de patients assurés CMU hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C6", "service": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 6, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C7", "service": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 7, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C8", "service": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "C9", "service": "CONSULTATION", "sousSection": "", "ordre": 9, "libelle": "Nombre de patients assurés CMU reçus en consultation et référés dans un autre service du CHU", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H1", "service": "HOSPITALISATION", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H2", "service": "HOSPITALISATION", "sousSection": "", "ordre": 2, "libelle": "Disponibilité des référentiels (NGAMCI, CIM 10)", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "H3", "service": "HOSPITALISATION", "sousSection": "", "ordre": 3, "libelle": "Disponibilité des procédures de prise en charge", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "H4", "service": "HOSPITALISATION", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H5", "service": "HOSPITALISATION", "sousSection": "", "ordre": 5, "libelle": "Nombre total de patients assurés hospitalisés", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H6", "service": "HOSPITALISATION", "sousSection": "", "ordre": 6, "libelle": "Nombre de patients assurés CMU hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H7", "service": "HOSPITALISATION", "sousSection": "", "ordre": 7, "libelle": "Nombre de patients assurés CMU hospitalisés la veille sans entente préalable", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H8", "service": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H9", "service": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 9, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H10", "service": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 10, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H11", "service": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 11, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : actes d'hospitalisation (AMI, ASFI)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H12", "service": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 12, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : autres (avis médical...)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "H13", "service": "HOSPITALISATION", "sousSection": "", "ordre": 13, "libelle": "Les coûts du séjour d'hospitalisation CMU sont-ils affichés ?", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "B1", "service": "BIOLOGIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de patients reçus", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B2", "service": "BIOLOGIE", "sousSection": "", "ordre": 2, "libelle": "Nombre total d'actes de biologie enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B3", "service": "BIOLOGIE", "sousSection": "", "ordre": 3, "libelle": "Nombre total de patients assurés enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B4", "service": "BIOLOGIE", "sousSection": "", "ordre": 4, "libelle": "Nombre d'examens de laboratoire couverts par la CMU la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B5", "service": "BIOLOGIE", "sousSection": "", "ordre": 5, "libelle": "Nombre d'assurés CMU ayant bénéficié d'un acte de biologie la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B6", "service": "BIOLOGIE", "sousSection": "", "ordre": 6, "libelle": "Nombre d'assurés CMU n'ayant bénéficié d'aucun acte de biologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "B7", "service": "BIOLOGIE", "sousSection": "", "ordre": 7, "libelle": "Les coûts des examens sont-ils affichés avec les coûts appliqués aux assurés CMU ?", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "R1", "service": "RADIOLOGIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de patients enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R2", "service": "RADIOLOGIE", "sousSection": "", "ordre": 2, "libelle": "Nombre de patients assurés enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R3", "service": "RADIOLOGIE", "sousSection": "", "ordre": 3, "libelle": "Nombre d'actes de radiologie (écho, radio, mammographie, TDM) enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R4", "service": "RADIOLOGIE", "sousSection": "", "ordre": 4, "libelle": "Nombre d'actes d'imagerie (IRM) effectués la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R5", "service": "RADIOLOGIE", "sousSection": "", "ordre": 5, "libelle": "Nombre d'assurés CMU ayant bénéficié d'un acte de radiologie ou d'imagerie la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R6", "service": "RADIOLOGIE", "sousSection": "", "ordre": 6, "libelle": "Nombre d'assurés CMU n'ayant bénéficié d'aucun acte de radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "R7", "service": "RADIOLOGIE", "sousSection": "", "ordre": 7, "libelle": "Affichage des coûts des actes et de ceux de la CMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "P1", "service": "PHARMACIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de pharmaciens et PGP avec code de dispensation de médicaments CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "P2", "service": "PHARMACIE", "sousSection": "", "ordre": 2, "libelle": "Nombre de bons CMU enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "P3", "service": "PHARMACIE", "sousSection": "", "ordre": 3, "libelle": "Nombre d'assurés CMU n'ayant reçu aucun médicament", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
-    {"id": "P4", "service": "PHARMACIE", "sousSection": "", "ordre": 4, "libelle": "Disponibilité de la liste des médicaments", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "P5", "service": "PHARMACIE", "sousSection": "", "ordre": 5, "libelle": "Disponibilité de la liste des médicaments couverts par la CMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "P6", "service": "PHARMACIE", "sousSection": "", "ordre": 6, "libelle": "Disponibilité du logiciel eCMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "P7", "service": "PHARMACIE", "sousSection": "", "ordre": 7, "libelle": "Disponibilité d'une bonne connexion internet", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
-    {"id": "P8", "service": "PHARMACIE", "sousSection": "", "ordre": 8, "libelle": "Disponibilité de produits sanguins", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null}
+    {"id": "U1", "typeService": "URGENCES", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U2", "typeService": "URGENCES", "sousSection": "", "ordre": 2, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service qui ne l'utilisent pas", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U3", "typeService": "URGENCES", "sousSection": "", "ordre": 3, "libelle": "Disponibilité des référentiels (NGAMCI, CIM 10)", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "U4", "typeService": "URGENCES", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients reçus ce jour", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U5", "typeService": "URGENCES", "sousSection": "", "ordre": 5, "libelle": "Nombre de patients assurés CMU reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U6", "typeService": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 6, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U7", "typeService": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 7, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U8", "typeService": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U9", "typeService": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 9, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : actes d'urgence (AMI, ASFI)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U10", "typeService": "URGENCES", "sousSection": "Prestations CMU de la veille", "ordre": 10, "libelle": "Patients assurés ayant bénéficié de prestations CMU la veille : autres (avis médical, actes chirurgicaux)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U11", "typeService": "URGENCES", "sousSection": "Orientation des patients", "ordre": 11, "libelle": "Nombre de patients ayant bénéficié d'une intervention", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U12", "typeService": "URGENCES", "sousSection": "Orientation des patients", "ordre": 12, "libelle": "Nombre de patients assurés CMU reçus aux urgences et référés dans un autre service du CHU avec entente préalable ou numéro de transaction", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "U13", "typeService": "URGENCES", "sousSection": "Orientation des patients", "ordre": 13, "libelle": "Nombre de patients assurés CMU reçus aux urgences et référés dans un autre service du CHU sans entente préalable", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C1", "typeService": "CONSULTATION", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C2", "typeService": "CONSULTATION", "sousSection": "", "ordre": 2, "libelle": "Nombre total d'assurés reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C3", "typeService": "CONSULTATION", "sousSection": "", "ordre": 3, "libelle": "Nombre d'assurés CMU reçus la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C4", "typeService": "CONSULTATION", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients consultés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C5", "typeService": "CONSULTATION", "sousSection": "", "ordre": 5, "libelle": "Nombre de patients assurés CMU hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C6", "typeService": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 6, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C7", "typeService": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 7, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C8", "typeService": "CONSULTATION", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés CMU consultés la veille ayant bénéficié de prestations CMU : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "C9", "typeService": "CONSULTATION", "sousSection": "", "ordre": 9, "libelle": "Nombre de patients assurés CMU reçus en consultation et référés dans un autre service du CHU", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H1", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 1, "libelle": "Nombre de prestataires avec code de prescription CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H2", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 2, "libelle": "Disponibilité des référentiels (NGAMCI, CIM 10)", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "H3", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 3, "libelle": "Disponibilité des procédures de prise en charge", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "H4", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 4, "libelle": "Nombre de patients hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H5", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 5, "libelle": "Nombre total de patients assurés hospitalisés", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H6", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 6, "libelle": "Nombre de patients assurés CMU hospitalisés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H7", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 7, "libelle": "Nombre de patients assurés CMU hospitalisés la veille sans entente préalable", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H8", "typeService": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 8, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : médicaments", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H9", "typeService": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 9, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : laboratoire", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H10", "typeService": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 10, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H11", "typeService": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 11, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : actes d'hospitalisation (AMI, ASFI)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H12", "typeService": "HOSPITALISATION", "sousSection": "Prestations CMU de la veille", "ordre": 12, "libelle": "Patients assurés CMU hospitalisés la veille ayant bénéficié de prestations CMU : autres (avis médical...)", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "H13", "typeService": "HOSPITALISATION", "sousSection": "", "ordre": 13, "libelle": "Les coûts du séjour d'hospitalisation CMU sont-ils affichés ?", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "B1", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de patients reçus", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B2", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 2, "libelle": "Nombre total d'actes de biologie enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B3", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 3, "libelle": "Nombre total de patients assurés enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B4", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 4, "libelle": "Nombre d'examens de laboratoire couverts par la CMU la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B5", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 5, "libelle": "Nombre d'assurés CMU ayant bénéficié d'un acte de biologie la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B6", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 6, "libelle": "Nombre d'assurés CMU n'ayant bénéficié d'aucun acte de biologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "B7", "typeService": "BIOLOGIE", "sousSection": "", "ordre": 7, "libelle": "Les coûts des examens sont-ils affichés avec les coûts appliqués aux assurés CMU ?", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "R1", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de patients enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R2", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 2, "libelle": "Nombre de patients assurés enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R3", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 3, "libelle": "Nombre d'actes de radiologie (écho, radio, mammographie, TDM) enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R4", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 4, "libelle": "Nombre d'actes d'imagerie (IRM) effectués la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R5", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 5, "libelle": "Nombre d'assurés CMU ayant bénéficié d'un acte de radiologie ou d'imagerie la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R6", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 6, "libelle": "Nombre d'assurés CMU n'ayant bénéficié d'aucun acte de radiologie", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "R7", "typeService": "RADIOLOGIE", "sousSection": "", "ordre": 7, "libelle": "Affichage des coûts des actes et de ceux de la CMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "P1", "typeService": "PHARMACIE", "sousSection": "", "ordre": 1, "libelle": "Nombre de pharmaciens et PGP avec code de dispensation de médicaments CMU présents dans le service", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "P2", "typeService": "PHARMACIE", "sousSection": "", "ordre": 2, "libelle": "Nombre de bons CMU enregistrés la veille", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "P3", "typeService": "PHARMACIE", "sousSection": "", "ordre": 3, "libelle": "Nombre d'assurés CMU n'ayant reçu aucun médicament", "type": "NOMBRE", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "", "aide": "", "min": 0, "max": null},
+    {"id": "P4", "typeService": "PHARMACIE", "sousSection": "", "ordre": 4, "libelle": "Disponibilité de la liste des médicaments", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "P5", "typeService": "PHARMACIE", "sousSection": "", "ordre": 5, "libelle": "Disponibilité de la liste des médicaments couverts par la CMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "P6", "typeService": "PHARMACIE", "sousSection": "", "ordre": 6, "libelle": "Disponibilité du logiciel eCMU", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "P7", "typeService": "PHARMACIE", "sousSection": "", "ordre": 7, "libelle": "Disponibilité d'une bonne connexion internet", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null},
+    {"id": "P8", "typeService": "PHARMACIE", "sousSection": "", "ordre": 8, "libelle": "Disponibilité de produits sanguins", "type": "OUI_NON", "choix": [], "obligatoire": true, "commentaire": true, "afficherSi": "", "reponseAttendue": "OUI", "aide": "", "min": null, "max": null}
   ],
-  // Sous-services (onglet SousServices) : les Urgences de l'Hôpital exemple A sont découpées
-  sousServices: [
-    { etab: 'E001', fonction: 'URGENCES', code: 'URG_MED', nom: 'Urgence de médecine', ordre: 1 },
-    { etab: 'E001', fonction: 'URGENCES', code: 'URG_PED', nom: 'Urgence de pédiatrie', ordre: 2 },
-    { etab: 'E001', fonction: 'URGENCES', code: 'URG_CHIR', nom: 'Urgence chirurgicale', ordre: 3 }
+  // Services (onglet Services) : les Urgences de l'Hôpital exemple A sont découpées
+  services: [
+    { etab: 'E001', typeService: 'URGENCES', code: 'URG_MED', nom: 'Urgence de médecine', ordre: 1 },
+    { etab: 'E001', typeService: 'URGENCES', code: 'URG_PED', nom: 'Urgence de pédiatrie', ordre: 2 },
+    { etab: 'E001', typeService: 'URGENCES', code: 'URG_CHIR', nom: 'Urgence chirurgicale', ordre: 3 }
   ],
   etablissements: [
-    { code: 'E001', nom: 'Hôpital exemple A', district: 'District 1', region: 'Région Nord', type: 'CHR', services: [] },
-    { code: 'E002', nom: 'Hôpital exemple B', district: 'District 2', region: 'Région Nord', type: 'HG', services: [] },
-    { code: 'E003', nom: 'Centre de santé exemple C', district: 'District 3', region: 'Région Sud', type: 'CSU', services: ['ACCUEIL', 'BIOLOGIE', 'PHARMACIE'] },
-    { code: 'E004', nom: 'Centre de santé exemple D', district: 'District 3', region: 'Région Sud', type: 'CSU', services: ['ACCUEIL', 'BIOLOGIE', 'PHARMACIE'] },
-    { code: 'E005', nom: 'Hôpital exemple E', district: 'District 4', region: 'Région Est', type: 'HG', services: [] }
+    { code: 'E001', nom: 'Hôpital exemple A', district: 'District 1', region: 'Région Nord', type: 'CHR', typesService: [] },
+    { code: 'E002', nom: 'Hôpital exemple B', district: 'District 2', region: 'Région Nord', type: 'HG', typesService: [] },
+    { code: 'E003', nom: 'Centre de santé exemple C', district: 'District 3', region: 'Région Sud', type: 'CSU', typesService: ['ACCUEIL', 'BIOLOGIE', 'PHARMACIE'] },
+    { code: 'E004', nom: 'Centre de santé exemple D', district: 'District 3', region: 'Région Sud', type: 'CSU', typesService: ['ACCUEIL', 'BIOLOGIE', 'PHARMACIE'] },
+    { code: 'E005', nom: 'Hôpital exemple E', district: 'District 4', region: 'Région Est', type: 'HG', typesService: [] }
   ],
   // Tableau de bord : même contenu que les onglets Indicateurs et Alertes créés par 1_Initialisation.gs
   indicateurs: [
@@ -202,11 +202,11 @@ function changerPinDemo(code, actuel, nouveau) {
  */
 function adminDemo(action, donnees, codeAdmin) {
   if (action === 'adminModeleImport' || action === 'adminImporter') return importDemo(action, donnees, codeAdmin);
-  if (donnees.type) return referentielDemo(action, donnees);   // établissements, services, sous-services
+  if (donnees.type) return referentielDemo(action, donnees);   // établissements, types de service, services
   function liste() {
     return Object.keys(AGENTS_DEMO).map(function (code, i) {
       var a = AGENTS_DEMO[code];
-      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [], fonction: a.fonction || '', sousService: a.sousService || '',
+      return { ligne: i + 2, code: code, nom: a.nom, role: a.role, etablissements: a.etablissements || [], typeService: a.typeService || '', service: a.service || '',
                telephone: a.telephone || '', actif: a.actif !== false,
                etatPin: a.provisoire ? 'provisoire' : 'choisi', dernierContact: '' };
     });
@@ -225,11 +225,11 @@ function adminDemo(action, donnees, codeAdmin) {
       if (AGENTS_DEMO[a.code]) return { ok: false, erreur: 'Le code ' + a.code + ' existe déjà.' };
       var pin = pinAuHasard();
       AGENTS_DEMO[a.code] = { pin: pin, provisoire: true, code: a.code, nom: a.nom, role: a.role,
-                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction, sousService: a.sousService };
+                              etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, typeService: a.typeService, service: a.service };
       return { ok: true, agents: liste(), pinProvisoire: pin, code: a.code };
     }
     if (a.code === codeAdmin && (a.role !== 'ADMIN' || !a.actif)) return { ok: false, erreur: 'Vous ne pouvez pas retirer vos propres droits d\'administrateur.' };
-    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, fonction: a.fonction, sousService: a.sousService });
+    Object.assign(AGENTS_DEMO[a.code], { nom: a.nom, role: a.role, etablissements: a.etablissements, telephone: a.telephone, actif: a.actif, typeService: a.typeService, service: a.service });
     return { ok: true, agents: liste() };
   }
   if (donnees.cible === codeAdmin) return { ok: false, erreur: 'Impossible sur votre propre compte.' };
@@ -252,7 +252,7 @@ function connexionDemo(code, pin) {
   var sansEtab = agent.role !== 'ADMIN' && !(agent.etablissements || []).length;
   return {
     ok: true, jeton: 'demo', config: sansEtab ? Object.assign({}, CONFIG_DEMO, { etablissements: [] }) : CONFIG_DEMO,
-    agent: { code: agent.code, nom: agent.nom, role: agent.role, fonction: agent.fonction || '', sousService: agent.sousService || '',
+    agent: { code: agent.code, nom: agent.nom, role: agent.role, typeService: agent.typeService || '', service: agent.service || '',
              etablissements: agent.etablissements || [], pinAChanger: !!agent.provisoire }
   };
 }
@@ -271,12 +271,12 @@ function creerFichesDemo() {
     date.setDate(date.getDate() - Math.floor(Math.random() * 45));
     var etab = CONFIG_DEMO.etablissements[n % CONFIG_DEMO.etablissements.length];
     var agent = agents[n % agents.length];
-    var servicesPossibles = etab.services.length ? etab.services : CONFIG_DEMO.services.map(function (x) { return x.code; });
-    var service = servicesPossibles[n % servicesPossibles.length];
+    var typesServicePossibles = etab.typesService.length ? etab.typesService : CONFIG_DEMO.typesService.map(function (x) { return x.code; });
+    var typeService = typesServicePossibles[n % typesServicePossibles.length];
     var reponses = {};
 
     CONFIG_DEMO.questions.forEach(function (q) {
-      if (q.service !== service) return;
+      if (q.typeService !== typeService) return;
       if (q.type === 'OUI_NON') reponses[q.id] = { valeur: Math.random() < 0.72 ? (q.reponseAttendue || 'OUI') : (q.reponseAttendue === 'OUI' ? 'NON' : 'OUI') };
       if (q.type === 'OUI_NON_NOMBRE') reponses[q.id] = Math.random() < 0.3 ? { valeur: 'OUI', nombre: 1 + Math.floor(Math.random() * 8) } : { valeur: 'NON' };
       if (q.type === 'NOMBRE') reponses[q.id] = { valeur: 10 + Math.floor(Math.random() * 120) };
@@ -292,7 +292,7 @@ function creerFichesDemo() {
       id: nouvelIdentifiant() + n,
       dateVisite: dateEnTexte(date),
       etabCode: etab.code, etabNom: etab.nom,
-      serviceCode: service, serviceNom: trouver(CONFIG_DEMO.services, 'code', service).nom,
+      typeServiceCode: typeService, typeServiceNom: trouver(CONFIG_DEMO.typesService, 'code', typeService).nom,
       agentCode: agent.code, agentNom: agent.nom,
       statut: 'VALIDEE', etatEnvoi: 'envoyee',
       creeLe: horodatage, modifieLe: horodatage, synchroLe: horodatage,
@@ -325,7 +325,7 @@ function rendreCoherent(reponses) {
 }
 
 /* ---------------------------------------------------------------------
- *  Démonstration de la console : établissements, services, sous-services.
+ *  Démonstration de la console : établissements, types de service, services.
  *  Mêmes règles que le serveur (9_Referentiels.gs), sur des lignes gardées en mémoire ;
  *  CONFIG_DEMO est reconstruite après chaque modification.
  * --------------------------------------------------------------------- */
@@ -336,13 +336,13 @@ function referentielDemo(action, d) {
     // Première fois : les lignes « du Sheet » d'après la configuration de démonstration
     var vus = {};
     REF_DEMO = {
-      SERVICES: CONFIG_DEMO.services.map(function (s) { return { code: s.code, nom: s.nom, ordre: s.ordre, description: s.description || '', actif: true }; }),
+      TYPES_SERVICE: CONFIG_DEMO.typesService.map(function (s) { return { code: s.code, nom: s.nom, ordre: s.ordre, description: s.description || '', actif: true }; }),
       ETABLISSEMENTS: CONFIG_DEMO.etablissements.map(function (e) {
-        return { code: e.code, nom: e.nom, district: e.district || '', region: e.region || '', type: e.type || '', services: (e.services || []).slice(), actif: true };
+        return { code: e.code, nom: e.nom, district: e.district || '', region: e.region || '', type: e.type || '', typesService: (e.typesService || []).slice(), actif: true };
       }),
-      SOUS_SERVICES: [],
+      SERVICES: [],
       QUESTIONS: CONFIG_DEMO.questions.map(function (q) {
-        return { code: q.id, service: q.service, sousSection: q.sousSection, ordre: q.ordre, libelle: q.libelle, type: q.type,
+        return { code: q.id, typeService: q.typeService, sousSection: q.sousSection, ordre: q.ordre, libelle: q.libelle, type: q.type,
                  choix: (q.choix || []).slice(), obligatoire: q.obligatoire, commentaire: q.commentaire, afficherSi: q.afficherSi,
                  reponseAttendue: q.reponseAttendue, aide: q.aide, min: q.min === null ? '' : q.min, max: q.max === null ? '' : q.max, actif: true,
                  messageErreur: q.messageErreur || '', obligatoireSi: q.obligatoireSi || '', format: q.format || '' };
@@ -359,17 +359,17 @@ function referentielDemo(action, d) {
         return { code: cle, valeur: String(CONFIG_DEMO.params[PARAMETRES_DEMO[cle]]), description: '' };
       })
     };
-    (CONFIG_DEMO.sousServices || []).forEach(function (s) {
-      var cle = s.fonction + '|' + s.code;
+    (CONFIG_DEMO.services || []).forEach(function (s) {
+      var cle = s.typeService + '|' + s.code;
       if (vus[cle]) { vus[cle].etablissements.push(s.etab); return; }
-      vus[cle] = { fonction: s.fonction, code: s.code, nom: s.nom, ordre: s.ordre, etablissements: [s.etab], actif: true };
-      REF_DEMO.SOUS_SERVICES.push(vus[cle]);
+      vus[cle] = { typeService: s.typeService, code: s.code, nom: s.nom, ordre: s.ordre, etablissements: [s.etab], actif: true };
+      REF_DEMO.SERVICES.push(vus[cle]);
     });
   }
   var type = d.type, lignes = REF_DEMO[type];
   var numeroter = function () { return lignes.map(function (x, i) { return Object.assign({ ligne: i + 2 }, x); }); };
   var sansCode = type === 'CONTROLES' || type === 'ALERTES';   // lignes repérées par leur contenu
-  var cle = function (x) { return type === 'SOUS_SERVICES' ? x.fonction + '|' + x.code : x.code; };
+  var cle = function (x) { return type === 'SERVICES' ? x.typeService + '|' + x.code : x.code; };
   var memeLigne = function (a, b) {
     var net = function (o) { var c = Object.assign({}, o); delete c.ligne; return JSON.stringify(Object.keys(c).sort().map(function (k) { return [k, c[k]]; })); };
     return !!a && !!b && net(a) === net(b);
@@ -378,12 +378,12 @@ function referentielDemo(action, d) {
 
   if (action === 'adminEnregistrerReferentiel') {
     var v = Object.assign({}, d.valeurs);
-    var requis = { ETABLISSEMENTS: ['nom'], SERVICES: ['nom'], SOUS_SERVICES: ['nom'], QUESTIONS: ['service', 'libelle'],
+    var requis = { ETABLISSEMENTS: ['nom'], TYPES_SERVICE: ['nom'], SERVICES: ['nom'], QUESTIONS: ['typeService', 'libelle'],
                    CONTROLES: ['regle'], ALERTES: ['question', 'condition', 'message'], INDICATEURS: ['libelle', 'numerateur'], PARAMETRES: [] }[type];
     if (!sansCode && !/^[A-Z0-9_-]{2,40}$/.test(v.code || '')) return { ok: false, erreur: 'Code : de 2 à 40 lettres, chiffres, _ ou -, sans espace ni accent.' };
     var manque = requis.filter(function (k) { return !v[k]; })[0];
     if (manque) return { ok: false, erreur: 'Champ obligatoire : ' + manque + '.' };
-    if (type === 'SOUS_SERVICES' && !REF_DEMO.SERVICES.some(function (s) { return s.code === v.fonction; })) return { ok: false, erreur: 'Service inconnu : ' + v.fonction + '.' };
+    if (type === 'SERVICES' && !REF_DEMO.TYPES_SERVICE.some(function (s) { return s.code === v.typeService; })) return { ok: false, erreur: 'Type de service inconnu : ' + v.typeService + '.' };
     if (type === 'CONTROLES') {
       var analyse = analyserControleDemo(v.regle);
       if (analyse) return { ok: false, erreur: 'Règle ' + analyse + '.' };
@@ -396,12 +396,12 @@ function referentielDemo(action, d) {
     if (type === 'QUESTIONS' && v.min !== '' && v.max !== '' && v.min > v.max) return { ok: false, erreur: 'Le minimum dépasse le maximum.' };
     var ligne = Number(d.ligne) || 0;
     if (ligne === 0) {
-      if (!sansCode && lignes.some(function (x) { return cle(x) === cle(v); })) return { ok: false, erreur: 'Le code ' + v.code + ' existe déjà' + (type === 'SOUS_SERVICES' ? ' pour ce service' : '') + '.' };
+      if (!sansCode && lignes.some(function (x) { return cle(x) === cle(v); })) return { ok: false, erreur: 'Le code ' + v.code + ' existe déjà' + (type === 'SERVICES' ? ' pour ce type de service' : '') + '.' };
       lignes.push(v);
     } else {
       var intacte = sansCode ? memeLigne(Object.assign({ ligne: ligne }, lignes[ligne - 2]), d.avant) : (lignes[ligne - 2] && cle(lignes[ligne - 2]) === cle(v));
       if (!intacte) return { ok: false, erreur: 'L\'onglet a changé entre-temps (ou le code a été modifié). Rechargez la liste.' };
-      if (type === 'QUESTIONS' && lignes[ligne - 2].service !== v.service) return { ok: false, erreur: 'Le service d\'une question ne change pas.' };
+      if (type === 'QUESTIONS' && lignes[ligne - 2].typeService !== v.typeService) return { ok: false, erreur: 'Le type de service d\'une question ne change pas.' };
       lignes[ligne - 2] = v;
     }
   }
@@ -417,18 +417,18 @@ function referentielDemo(action, d) {
     if (type === 'ETABLISSEMENTS') {
       compter(fiches.filter(function (f) { return f.etabCode === x.code; }).length, 'fiche');
       compter(Object.keys(AGENTS_DEMO).filter(function (c) { return (AGENTS_DEMO[c].etablissements || []).indexOf(x.code) >= 0; }).length, 'agent');
-      compter(REF_DEMO.SOUS_SERVICES.filter(function (s) { return s.etablissements.indexOf(x.code) >= 0; }).length, 'sous-service');
-    } else if (type === 'SERVICES') {
-      compter(fiches.filter(function (f) { return f.serviceCode === x.code; }).length, 'fiche');
-      compter(CONFIG_DEMO.questions.filter(function (q) { return q.service === x.code; }).length, 'question');
-      compter(REF_DEMO.SOUS_SERVICES.filter(function (s) { return s.fonction === x.code; }).length, 'sous-service');
+      compter(REF_DEMO.SERVICES.filter(function (s) { return s.etablissements.indexOf(x.code) >= 0; }).length, 'service');
+    } else if (type === 'TYPES_SERVICE') {
+      compter(fiches.filter(function (f) { return f.typeServiceCode === x.code; }).length, 'fiche');
+      compter(CONFIG_DEMO.questions.filter(function (q) { return q.typeService === x.code; }).length, 'question');
+      compter(REF_DEMO.SERVICES.filter(function (s) { return s.typeService === x.code; }).length, 'service');
     } else if (type === 'QUESTIONS') {
       compter(fiches.filter(function (f) { return f.reponses && f.reponses[x.code]; }).length, 'fiche');
       compter(REF_DEMO.CONTROLES.filter(function (c) { return c.regle.toUpperCase().replace(/\s+/g, '').split(/<=|>=|<|>|=|\+/).indexOf(x.code) >= 0; }).length, 'contrôle');
       compter(REF_DEMO.ALERTES.filter(function (a) { return a.question === x.code; }).length, 'alerte');
       compter(REF_DEMO.INDICATEURS.filter(function (i) { return (i.numerateur + '+' + i.denominateur).split('+').indexOf(x.code) >= 0; }).length, 'indicateur');
-    } else if (type === 'SOUS_SERVICES') {
-      compter(fiches.filter(function (f) { return f.serviceCode === x.fonction && f.sousServiceCode === x.code; }).length, 'fiche');
+    } else if (type === 'SERVICES') {
+      compter(fiches.filter(function (f) { return f.typeServiceCode === x.typeService && f.serviceCode === x.code; }).length, 'fiche');
     }
     if (usages.length) return { ok: false, erreur: 'Suppression impossible : utilisé par ' + usages.join(', ') + '. Décochez plutôt « Actif » : il disparaîtra des téléphones sans rien perdre.' };
     lignes.splice(d.ligne - 2, 1);
@@ -437,18 +437,18 @@ function referentielDemo(action, d) {
   // Configuration reconstruite à partir des lignes actives (comme lireConfiguration du serveur)
   var actifs = function (t) { return REF_DEMO[t].filter(function (y) { return y.actif; }); };
   var parOrdre = function (a, b) { return (Number(a.ordre) || 0) - (Number(b.ordre) || 0); };
-  CONFIG_DEMO.services = actifs('SERVICES').sort(parOrdre).map(function (s) { return { code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0, description: s.description }; });
+  CONFIG_DEMO.typesService = actifs('TYPES_SERVICE').sort(parOrdre).map(function (s) { return { code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0, description: s.description }; });
   CONFIG_DEMO.etablissements = actifs('ETABLISSEMENTS').map(function (e) {
-    return { code: e.code, nom: e.nom, district: e.district, region: e.region, type: e.type, services: e.services.slice() };
+    return { code: e.code, nom: e.nom, district: e.district, region: e.region, type: e.type, typesService: e.typesService.slice() };
   });
-  CONFIG_DEMO.sousServices = [];
-  actifs('SOUS_SERVICES').sort(parOrdre).forEach(function (s) {
+  CONFIG_DEMO.services = [];
+  actifs('SERVICES').sort(parOrdre).forEach(function (s) {
     (s.etablissements.length ? s.etablissements : CONFIG_DEMO.etablissements.map(function (e) { return e.code; })).forEach(function (etab) {
-      CONFIG_DEMO.sousServices.push({ etab: etab, fonction: s.fonction, code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0 });
+      CONFIG_DEMO.services.push({ etab: etab, typeService: s.typeService, code: s.code, nom: s.nom, ordre: Number(s.ordre) || 0 });
     });
   });
   CONFIG_DEMO.questions = actifs('QUESTIONS').sort(parOrdre).map(function (q) {
-    return { id: q.code, service: q.service, sousSection: q.sousSection || '', ordre: Number(q.ordre) || 0, libelle: q.libelle, type: q.type,
+    return { id: q.code, typeService: q.typeService, sousSection: q.sousSection || '', ordre: Number(q.ordre) || 0, libelle: q.libelle, type: q.type,
              choix: (q.choix || []).slice(), obligatoire: !!q.obligatoire, commentaire: !!q.commentaire, afficherSi: q.afficherSi || '',
              reponseAttendue: q.reponseAttendue || '', aide: q.aide || '', min: q.min === '' ? null : q.min, max: q.max === '' ? null : q.max,
              messageErreur: q.messageErreur || '', obligatoireSi: q.obligatoireSi || '', format: q.format || '' };
@@ -494,8 +494,8 @@ function analyserControleDemo(regle) {
   if (inconnues.length) return 'question inconnue ou inactive : ' + inconnues.join(', ');
   var sans = ids.filter(function (id) { return parId[id].type !== 'NOMBRE' && parId[id].type !== 'OUI_NON_NOMBRE'; });
   if (sans.length) return 'question sans nombre : ' + sans.join(', ');
-  var services = ids.map(function (id) { return parId[id].service; }).filter(function (s, i, t) { return t.indexOf(s) === i; });
-  if (services.length > 1) return 'questions de services différents (' + services.join(', ') + ')';
+  var typesService = ids.map(function (id) { return parId[id].typeService; }).filter(function (s, i, t) { return t.indexOf(s) === i; });
+  if (typesService.length > 1) return 'questions de types de service différents (' + typesService.join(', ') + ')';
   return '';
 }
 
@@ -507,19 +507,19 @@ function analyserControleDemo(regle) {
 function importDemo(action, d, codeAdmin) {
   var type = d.type;
   var champsDe = {
-    AGENTS: ['code', 'nom', 'role', 'etablissements', 'telephone', 'actif', 'fonction', 'sousService'],
-    ETABLISSEMENTS: ['code', 'nom', 'district', 'region', 'type', 'services', 'actif'],
-    SERVICES: ['code', 'nom', 'ordre', 'description', 'actif'],
-    SOUS_SERVICES: ['etablissements', 'fonction', 'code', 'nom', 'ordre', 'actif'],
-    QUESTIONS: ['code', 'service', 'sousSection', 'ordre', 'libelle', 'type', 'choix', 'obligatoire', 'commentaire', 'afficherSi',
+    AGENTS: ['code', 'nom', 'role', 'etablissements', 'telephone', 'actif', 'typeService', 'service'],
+    ETABLISSEMENTS: ['code', 'nom', 'district', 'region', 'type', 'typesService', 'actif'],
+    TYPES_SERVICE: ['code', 'nom', 'ordre', 'description', 'actif'],
+    SERVICES: ['etablissements', 'typeService', 'code', 'nom', 'ordre', 'actif'],
+    QUESTIONS: ['code', 'typeService', 'sousSection', 'ordre', 'libelle', 'type', 'choix', 'obligatoire', 'commentaire', 'afficherSi',
                 'reponseAttendue', 'aide', 'min', 'max', 'actif', 'messageErreur', 'obligatoireSi', 'format'],
     CONTROLES: ['regle', 'message', 'actif', 'niveau'], ALERTES: ['question', 'condition', 'niveau', 'message', 'actif', 'suivi'],
     INDICATEURS: ['code', 'famille', 'libelle', 'type', 'numerateur', 'denominateur', 'ordre', 'actif'],
-    FICHES: ['date', 'etab', 'service', 'sousService', 'agent'].concat(CONFIG_DEMO.questions.map(function (q) { return q.id; }))
+    FICHES: ['date', 'etab', 'typeService', 'service', 'agent'].concat(CONFIG_DEMO.questions.map(function (q) { return q.id; }))
   };
   if (!champsDe[type]) return { ok: false, erreur: 'Import impossible pour : ' + type };
   if (action === 'adminModeleImport') return { ok: true, titres: champsDe[type], champs: champsDe[type] };
-  referentielDemo('adminListerReferentiel', { type: 'SERVICES' });   // REF_DEMO prêt
+  referentielDemo('adminListerReferentiel', { type: 'TYPES_SERVICE' });   // REF_DEMO prêt
   var sauvegarde = JSON.stringify({ ref: REF_DEMO, config: CONFIG_DEMO, agents: AGENTS_DEMO, fiches: lireLocal('fiches', {}) });
   var oui = function (x, defaut) { return String(x).trim() === '' ? defaut : /^(OUI|O|1|VRAI|X)$/i.test(String(x).trim()); };
   var resultats = [], pins = [];
@@ -542,33 +542,33 @@ function importDemo(action, d, codeAdmin) {
       return;
     }
     if (type === 'FICHES') {
-      var service = CONFIG_DEMO.services.filter(function (s) { return s.code === String(b.service || '').toUpperCase(); })[0];
+      var typeService = CONFIG_DEMO.typesService.filter(function (s) { return s.code === String(b.typeService || '').toUpperCase(); })[0];
       var etab = CONFIG_DEMO.etablissements.filter(function (e) { return e.code === String(b.etab || '').toUpperCase(); })[0];
       var date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date)
         : (String(b.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) ? String(b.date).replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, function (x, j, m, a) { return a + '-' + ('0' + m).slice(-2) + '-' + ('0' + j).slice(-2); }) : '');
       if (!date) { resultats.push({ numero: numero, erreur: 'Date illisible' }); return; }
-      if (!etab || !service) { resultats.push({ numero: numero, erreur: 'Établissement ou service inconnu' }); return; }
+      if (!etab || !typeService) { resultats.push({ numero: numero, erreur: 'Établissement ou type de service inconnu' }); return; }
       var reponses = {};
       CONFIG_DEMO.questions.forEach(function (q) {
         var x = String(b[q.id] === undefined ? '' : b[q.id]).trim();
-        if (x === '' || q.service !== service.code) return;
+        if (x === '' || q.typeService !== typeService.code) return;
         reponses[q.id] = q.type === 'NOMBRE' ? { valeur: Number(x.replace(',', '.')) } : { valeur: x.toUpperCase() === 'OUI' || x.toUpperCase() === 'NON' ? x.toUpperCase() : x };
       });
       var agent = AGENTS_DEMO[String(b.agent || codeAdmin).toUpperCase()] || AGENTS_DEMO[codeAdmin];
-      enregistrerFicheLocale({ id: 'IMP-' + Date.now() + '-' + i, dateVisite: date, etabCode: etab.code, etabNom: etab.nom, serviceCode: service.code,
-        serviceNom: service.nom, sousServiceCode: '', sousServiceNom: '', agentCode: agent.code, agentNom: agent.nom,
+      enregistrerFicheLocale({ id: 'IMP-' + Date.now() + '-' + i, dateVisite: date, etabCode: etab.code, etabNom: etab.nom, typeServiceCode: typeService.code,
+        typeServiceNom: typeService.nom, serviceCode: '', serviceNom: '', agentCode: agent.code, agentNom: agent.nom,
         creeLe: new Date().toISOString(), modifieLe: new Date().toISOString(), statut: 'VALIDEE', etatEnvoi: 'envoyee', reponses: reponses });
       resultats.push({ numero: numero, action: 'ajout' });
       return;
     }
     // Rubriques de la console : ligne existante (même code) = modification des colonnes présentes
     var lignes = REF_DEMO[type];
-    var cle = function (x) { return type === 'SOUS_SERVICES' ? x.fonction + '|' + x.code : x.code; };
+    var cle = function (x) { return type === 'SERVICES' ? x.typeService + '|' + x.code : x.code; };
     var v = {};
     Object.keys(b).forEach(function (k) { if (String(b[k]).trim() !== '') v[k] = b[k]; });   // case vide = valeur actuelle gardée
-    ['code', 'fonction', 'service', 'type', 'niveau', 'question'].forEach(function (k) { if (k in v) v[k] = String(v[k]).toUpperCase(); });
+    ['code', 'typeService', 'type', 'niveau', 'question'].forEach(function (k) { if (k in v) v[k] = String(v[k]).toUpperCase(); });
     ['actif', 'obligatoire', 'commentaire'].forEach(function (k) { if (k in v) v[k] = oui(v[k], k === 'actif'); });
-    ['etablissements', 'services'].forEach(function (k) { if (k in v) v[k] = String(v[k]).split(';').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean); });
+    ['etablissements', 'typesService'].forEach(function (k) { if (k in v) v[k] = String(v[k]).split(';').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean); });
     var index = (type === 'CONTROLES' || type === 'ALERTES') ? -1 : lignes.findIndex(function (x) { return cle(x) === cle(v); });
     var valeurs = index >= 0 ? Object.assign({}, lignes[index], v) : Object.assign({ actif: true }, v);
     if (index >= 0 && JSON.stringify(valeurs) === JSON.stringify(lignes[index])) { resultats.push({ numero: numero, action: 'inchangé' }); return; }
