@@ -107,6 +107,12 @@ async function synchroniser(manuelle) {
       if (reponse.agent) {
         // Périmètre à jour (établissements de l'agent, modifiables dans l'onglet Agents)
         // (on part de la session ACTUELLE : son jeton a pu changer pendant l'envoi, avec le PIN)
+        // Service par défaut changé (fiche validée ici ou sur un autre téléphone) :
+        // les filtres par défaut de « Mes fiches » et du tableau de bord seront recalculés
+        var avant = sessionActuelle.agent || {};
+        if ((avant.typeService || '') !== (reponse.agent.typeService || '') || (avant.service || '') !== (reponse.agent.service || '')) {
+          filtresParDefautPour = '';
+        }
         sessionActuelle.agent = reponse.agent;
         ecrireLocal('session', sessionActuelle);
       }

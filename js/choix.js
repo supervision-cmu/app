@@ -156,7 +156,8 @@ function afficherServices() {
   // Trois blocs : 1. renseignés (du plus critique au moins critique), 2. brouillons, 3. à faire.
   // Dans chaque bloc, ordre alphabétique (à criticité égale pour le bloc 1).
   [['faite', 'Renseignés'], ['en-cours', 'Brouillons'], ['a-faire', 'À faire']].forEach(function (bloc) {
-    var tuiles = affiches.filter(function (e) { return e.statut === bloc[0]; });
+    // Le service détaché en haut (« Votre service ») n'est pas répété dans les blocs
+    var tuiles = affiches.filter(function (e) { return e.statut === bloc[0] && e !== parDefaut; });
     if (tuiles.length === 0) return;
     tuiles.sort(function (a, b) {
       if (bloc[0] === 'faite') {
