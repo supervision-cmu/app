@@ -118,6 +118,7 @@ function afficherServices() {
   // Champ « Rechercher un service » : seulement quand la liste est longue (ou qu'une recherche est en cours)
   document.getElementById('zone-recherche-service').hidden = !(postes.length >= SEUIL_RECHERCHE || rechercheService);
   var affiches = etats.filter(function (e) { return correspondARecherche(e.poste, rechercheService); });
+  var agent = agentConnecte() || {};   // son service par défaut est démarqué (voir estServiceParDefaut)
 
   remplacerContenu(carte,
     '<div class="ligne-visite">' +
@@ -168,11 +169,14 @@ function afficherServices() {
     // Toucher un type de service validé déplie son résumé (au lieu d'ouvrir la fiche).
     var code = echapper(e.poste.code);
     var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
+    var parDefaut = estServiceParDefaut(e.poste, agent);
     var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
-    html += '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + '"><button class="service" onclick="' + action + '"' +
+    html += '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + (parDefaut ? ' par-defaut' : '') + '"><button class="service" onclick="' + action + '"' +
       (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
       '<span class="pastille-etat">' + e.pastille + '</span>' +
-      '<span class="texte-service"><strong>' + echapper(e.poste.nom) + '</strong><span class="petit">' + echapper(e.detail) + '</span></span>' +
+      '<span class="texte-service"><strong>' + echapper(e.poste.nom) + '</strong>' +
+      (parDefaut ? '<span class="etiquette-defaut">★ Votre service</span>' : '') +
+      '<span class="petit">' + echapper(e.detail) + '</span></span>' +
       e.badge + '</button>';
     if (e.statut === 'faite') {
       html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
@@ -197,6 +201,16 @@ function correspondARecherche(poste, texte) {
   var sansAccents = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
   var cible = sansAccents(poste.nom + ' ' + poste.typeServiceNom);
   return sansAccents(texte).split(/\s+/).every(function (mot) { return cible.indexOf(mot) >= 0; });
+}
+
+/**
+ * Tuile du service par défaut de l'agent (colonnes « Type de service » et « Service » de l'onglet Agents,
+ * mises à jour par sa dernière fiche validée). Sans service par défaut : la tuile de son type de service,
+ * si ce type n'est pas découpé en services. Sans type de service par défaut : aucune tuile.
+ */
+function estServiceParDefaut(poste, agent) {
+  if (!agent.typeService || poste.typeService !== agent.typeService) return false;
+  return (poste.serviceCode || '') === (agent.service || '');
 }
 
 /** Efface la recherche (autre établissement, déconnexion, « Tout afficher »). */
