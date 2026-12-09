@@ -350,8 +350,10 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .ligne-service.faite .pastille-etat { border: 0; background: rgba(10,125,44,0.14); color: var(--couleur-ok); font-size: 1rem; }
 .ligne-service.en-cours .pastille-etat { border: 0; background: rgba(37,125,224,0.14); color: var(--couleur-accent); }
 .ligne-service.deplie { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-/* Service par défaut de l'agent : liseré épais à gauche et étiquette « ★ Votre service » */
+/* Service par défaut de l'agent, dans la liste : liseré épais à gauche et étiquette « ★ Votre service » */
 .ligne-service.par-defaut { border-left: 5px solid var(--couleur-accent); }
+/* « Votre service », détaché en haut de Ma visite : bordure pleine, bien visible */
+.service-par-defaut .ligne-service { border: 2px solid var(--couleur-accent); border-left-width: 5px; }
 .etiquette-defaut { align-self: flex-start; font-size: 0.75rem; font-weight: 600; color: var(--couleur-accent);
   background: rgba(37,125,224,0.12); border-radius: 10px; padding: 1px 8px; }
 .service { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 6px 10px 14px;

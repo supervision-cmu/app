@@ -20,7 +20,7 @@
   =====================================================================
 */
 
-var NOM_CACHE = 'saisie-terrain-v1.33';
+var NOM_CACHE = 'saisie-terrain-v1.34';
 
 var FICHIERS = [
   './',

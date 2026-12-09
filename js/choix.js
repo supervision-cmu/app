@@ -118,7 +118,7 @@ function afficherServices() {
   // Champ « Rechercher un service » : seulement quand la liste est longue (ou qu'une recherche est en cours)
   document.getElementById('zone-recherche-service').hidden = !(postes.length >= SEUIL_RECHERCHE || rechercheService);
   var affiches = etats.filter(function (e) { return correspondARecherche(e.poste, rechercheService); });
-  var agent = agentConnecte() || {};   // son service par défaut est démarqué (voir estServiceParDefaut)
+  var agent = agentConnecte() || {};   // son service par défaut est détaché en haut (voir estServiceParDefaut)
 
   remplacerContenu(carte,
     '<div class="ligne-visite">' +
@@ -141,6 +141,11 @@ function afficherServices() {
   if (enCours) {
     html += '<button class="bouton bouton-principal bouton-reprendre" onclick="ouvrirService(\'' + echapper(enCours.poste.code) + '\')">' +
       'Reprendre : ' + echapper(enCours.poste.nom) + ' (' + enCours.repondues + ' / ' + enCours.total + ') ›</button>';
+  }
+  // Le service par défaut de l'agent, détaché en haut pour l'ouvrir d'un geste (caché pendant une recherche)
+  var parDefaut = rechercheService ? null : etats.filter(function (e) { return estServiceParDefaut(e.poste, agent); })[0];
+  if (parDefaut) {
+    html += '<h3 class="surtitre">Votre service</h3><div class="liste-services service-par-defaut">' + htmlTuileService(parDefaut, true) + '</div>';
   }
   html += '<h3 class="surtitre">Services de l\'établissement</h3>';
   if (affiches.length === 0) {
@@ -165,24 +170,7 @@ function afficherServices() {
       }
       groupe = nouveauGroupe;
     }
-    // Un bloc bordé : la tuile du type de service et, quand sa fiche est validée, l'icône de partage à droite du badge.
-    // Toucher un type de service validé déplie son résumé (au lieu d'ouvrir la fiche).
-    var code = echapper(e.poste.code);
-    var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
-    var parDefaut = estServiceParDefaut(e.poste, agent);
-    var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
-    html += '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + (parDefaut ? ' par-defaut' : '') + '"><button class="service" onclick="' + action + '"' +
-      (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
-      '<span class="pastille-etat">' + e.pastille + '</span>' +
-      '<span class="texte-service"><strong>' + echapper(e.poste.nom) + '</strong>' +
-      (parDefaut ? '<span class="etiquette-defaut">★ Votre service</span>' : '') +
-      '<span class="petit">' + echapper(e.detail) + '</span></span>' +
-      e.badge + '</button>';
-    if (e.statut === 'faite') {
-      html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
-        'aria-label="Partager le résumé : ' + echapper(e.poste.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
-    }
-    html += '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
+    html += htmlTuileService(e, false, estServiceParDefaut(e.poste, agent));
   });
   if (groupe) html += '</div>';   // ferme le dernier groupe
   html += '</div>';
@@ -201,6 +189,32 @@ function correspondARecherche(poste, texte) {
   var sansAccents = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
   var cible = sansAccents(poste.nom + ' ' + poste.typeServiceNom);
   return sansAccents(texte).split(/\s+/).every(function (mot) { return cible.indexOf(mot) >= 0; });
+}
+
+/**
+ * Une tuile de « Ma visite » : un bloc bordé avec le bouton du service et, quand sa fiche est validée,
+ * l'icône de partage à droite du badge. Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
+ * enHaut : tuile détachée « Votre service » (son type de service est rappelé, puisqu'elle est hors de son groupe).
+ * marquee : service par défaut, dans la liste (liseré à gauche).
+ */
+function htmlTuileService(e, enHaut, marquee) {
+  var code = echapper(e.poste.code);
+  var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
+  var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
+  var html = '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + (enHaut || marquee ? ' par-defaut' : '') + '">' +
+    '<button class="service" onclick="' + action + '"' + (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
+    '<span class="pastille-etat">' + e.pastille + '</span>' +
+    '<span class="texte-service">' +
+    (enHaut && e.poste.serviceCode ? '<span class="petit">' + echapper(e.poste.typeServiceNom) + '</span>' : '') +
+    '<strong>' + echapper(e.poste.nom) + '</strong>' +
+    (marquee ? '<span class="etiquette-defaut">★ Votre service</span>' : '') +
+    '<span class="petit">' + echapper(e.detail) + '</span></span>' +
+    e.badge + '</button>';
+  if (e.statut === 'faite') {
+    html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
+      'aria-label="Partager le résumé : ' + echapper(e.poste.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
+  }
+  return html + '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
 }
 
 /**
