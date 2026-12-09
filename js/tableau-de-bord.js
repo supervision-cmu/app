@@ -33,6 +33,13 @@ var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
 var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'INFO'
+var tdbEntrees = null;             // données du dernier calcul (la fiche établissement refait le calcul pour UN établissement)
+
+// Onglets du superviseur, comme les feuilles du classeur de suivi (l'agent n'a que le suivi des anomalies)
+var ONGLETS_TABLEAU = [['ANOMALIES', 'Suivi des anomalies'], ['TABLEAU', 'Tableau de bord'], ['FICHE', 'Fiche établissement'],
+  ['SERVICES', 'Vue services'], ['AGENTS', 'Agents']];
+var tdbOnglet = 'ANOMALIES';
+var tdbEtabFiche = '';             // établissement de l'onglet « Fiche établissement » ('' = le premier)
 
 /** Ouvre l'écran : calcul IMMÉDIAT avec ce que le téléphone a déjà, puis mise à jour depuis le serveur. */
 async function afficherTableauDeBord() {
@@ -212,7 +219,7 @@ function calculerEtAfficher() {
   var fiches = fichesDuTableau();
   // Agents : la liste complète du serveur (superviseurs), sinon ceux des fiches
   var agents = (tdbDonnees && tdbDonnees.agents.length) ? tdbDonnees.agents : agentsDesFiches(fiches);
-  var tableau = calculerTableauDeBord({
+  tdbEntrees = {
     fiches: fiches,
     config: configuration(),
     filtres: { jours: Number(tdbFiltres.jours), typeService: tdbFiltres.typeService, etab: tdbFiltres.etab },
@@ -220,7 +227,8 @@ function calculerEtAfficher() {
     agents: agents,
     contacts: tdbDonnees ? tdbDonnees.contacts : null,   // connu du serveur seulement : alerte SYNCHRO
     reseau: tdbDonnees ? (tdbDonnees.reseau || []) : []   // rang des établissements dans le réseau
-  });
+  };
+  var tableau = calculerTableauDeBord(tdbEntrees);
   dessinerTableau(tableau, texteSourceTableau());
 }
 
@@ -290,23 +298,27 @@ function dessinerTableau(t, texteSource) {
     '<button class="lien-commentaire" onclick="afficherTableauDeBord()">↻ Actualiser</button>' /* +
     ' · <button class="lien-commentaire" onclick="exporterCsv()">⬇ Exporter les fiches du téléphone (CSV)</button></p>' */;
 
-  var html = htmlFichesIncoherentes(t.incoherentes) + htmlFichesIncoherentes(t.aVerifier, true) + htmlSuiviAnomalies(t.anomalies);
-  html += htmlAlertes(t.alertes);
-  html += htmlChiffresCles(t.chiffresCles);
-  if (estSuperviseur()) {
-    // Finalité de la CMU : réservée aux superviseurs et administrateurs. L'agent constate les
-    // dysfonctionnements ; s'il voyait son taux, il pourrait être tenté de « l'améliorer » en saisissant de faux chiffres.
-    html += htmlPriseEnCharge(t.pec);
-    html += '<div class="grille-tableau">';
-    html += htmlIndicateursParFamille(t.indicateurs);
-    html += '</div>';
-    html += htmlEquipements(t.equipements);
-    html += htmlParEtablissement(t.parEtablissement, t.indicateurs);
-    html += '<div class="grille-tableau">';
-    html += htmlActiviteAgents(t.agents);
-    html += '</div>';
+  var suivi = htmlFichesIncoherentes(t.incoherentes) + htmlFichesIncoherentes(t.aVerifier, true) + htmlSuiviAnomalies(t.anomalies) +
+    htmlAlertes(t.alertes);
+  var html;
+  if (!estSuperviseur()) {
+    // L'agent constate les dysfonctionnements : pas d'onglets, pas de taux (il pourrait être tenté de
+    // « l'améliorer » en saisissant de faux chiffres).
+    html = suivi + htmlChiffresCles(t.chiffresCles);
+  } else {
+    // Superviseur / administrateur : des onglets, comme les feuilles du classeur de suivi
+    html = htmlOngletsTableau();
+    if (tdbOnglet === 'ANOMALIES') html += suivi;
+    else if (tdbOnglet === 'TABLEAU') {
+      html += htmlChiffresCles(t.chiffresCles) + htmlPriseEnCharge(t.pec) +
+        '<div class="grille-tableau">' + htmlIndicateursParFamille(t.indicateurs) + '</div>' +
+        htmlEquipements(t.equipements) + htmlParEtablissement(t.parEtablissement, t.indicateurs);
+    }
+    else if (tdbOnglet === 'FICHE') html += htmlFicheEtablissement(t);
+    else if (tdbOnglet === 'SERVICES') html += htmlVueServices(t.pec);
+    else if (tdbOnglet === 'AGENTS') html += '<div class="grille-tableau">' + htmlActiviteAgents(t.agents) + '</div>';
   }
-  
+
 
   var zone = document.getElementById('tdb-contenu');
   if (!document.getElementById('tdb-corps')) {
@@ -580,6 +592,114 @@ function indicateur(valeur, nom, ton, mentionAlerte) {
     '<div class="nom">' + echapper(nom) + (mentionAlerte ? ' <span class="mention-alerte">' + echapper(mentionAlerte) + '</span>' : '') + '</div></div>';
 }
 
+/* --- Onglets du superviseur --- */
+function htmlOngletsTableau() {
+  return '<div class="onglets-tableau" role="tablist">' + ONGLETS_TABLEAU.map(function (o) {
+    return '<button role="tab" aria-selected="' + (o[0] === tdbOnglet) + '" class="' + (o[0] === tdbOnglet ? 'actif' : '') +
+      '" onclick="choisirOngletTableau(\'' + o[0] + '\')">' + o[1] + '</button>';
+  }).join('') + '</div>';
+}
+
+function choisirOngletTableau(onglet) {
+  tdbOnglet = onglet;
+  redessinerTableau();
+  window.scrollTo(0, 0);
+}
+
+/* --- Onglet « Fiche établissement » (une page, imprimable) --- */
+function choisirEtabFiche(code) {
+  tdbEtabFiche = code;
+  redessinerTableau();
+}
+
+function htmlFicheEtablissement(t) {
+  var etabs = etablissementsDuService(configuration(), configuration().etablissements.filter(function (e) {
+    return etabCorrespond(e.code, tdbFiltres.etab);
+  }), tdbFiltres.typeService);
+  if (etabs.length === 0 || !tdbEntrees) return '<p class="petit">Aucun établissement pour ces filtres.</p>';
+  if (!etabs.some(function (e) { return e.code === tdbEtabFiche; })) tdbEtabFiche = etabs[0].code;
+  var etab = etabs.filter(function (e) { return e.code === tdbEtabFiche; })[0];
+  // Même calcul que le tableau de bord, pour cet établissement seulement (filtres période et service gardés)
+  var f = calculerTableauDeBord(Object.assign({}, tdbEntrees, { filtres: Object.assign({}, tdbEntrees.filtres, { etab: [etab.code] }) }));
+  var p = f.pec;
+  var html = '<div class="choix-fiche"><select onchange="choisirEtabFiche(this.value)" aria-label="Établissement">' +
+    etabs.map(function (e) { return '<option value="' + echapper(e.code) + '"' + (e.code === etab.code ? ' selected' : '') + '>' + echapper(e.nom) + '</option>'; }).join('') +
+    '</select><button class="bouton bouton-clair" onclick="window.print()">🖨 Imprimer</button></div>';
+  html += '<div class="carte" id="fiche-etablissement"><h3>Fiche de suivi de la prise en charge CMU — ' + echapper(etab.nom) + '</h3>' +
+    '<p class="petit">Du ' + dateLisible(f.periode.debut) + ' au ' + dateLisible(f.periode.fin) +
+    (tdbFiltres.typeService ? ' · ' + echapper(nomDuFiltreService(configuration(), tdbFiltres.typeService)) : '') + '</p>';
+  // Résultats
+  var e = p && p.etablissements[0];
+  var lignes = [['Fiches validées', f.chiffresCles.nbFiches]];
+  if (p && p.global.valeur !== null) {
+    lignes.push(['Assurés CMU reçus', Number(p.global.den).toLocaleString('fr-FR')],
+      ['dont ayant bénéficié d\'une prestation CMU', Number(p.global.num).toLocaleString('fr-FR')],
+      ['Taux de prise en charge effective', texteTaux(p.global.valeur) + '<br>' + htmlSituation(p.global.situation, true)],
+      ['Cible', texteTaux(p.cible)], ['Écart à la cible', texteEcart(p.global.ecart)],
+      ['Rang dans le réseau (1 = meilleur)', e && e.rang ? e.rang + ' sur ' + e.total : '–']);
+  }
+  f.indicateurs.filter(function (i) { return i.type === 'RATIO' && i.valeur !== null; }).forEach(function (i) { lignes.push([i.libelle, texteTaux(i.valeur)]); });
+  html += '<h4>Résultats</h4><table class="table-fiche">' + lignes.map(function (l) {
+    return '<tr><td>' + echapper(l[0]) + '</td><td class="nombre">' + l[1] + '</td></tr>';
+  }).join('') + '</table>';
+  if (p) html += htmlEvolutionPec(p);
+  // Les services les plus éloignés de la cible
+  if (p && p.services.length) {
+    var bas = p.services.slice().reverse().slice(0, 10);
+    html += '<h4>Les ' + bas.length + ' services les plus éloignés de la cible</h4><table class="table-fiche">' +
+      '<tr><th>Service</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
+      bas.map(function (s) {
+        return '<tr><td>' + echapper(s.nom) + '</td><td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' +
+          texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>';
+      }).join('') + '</table>';
+  }
+  // Problèmes en cours
+  var ouvertes = f.anomalies.ouvertes.concat(f.anomalies.recurrents);
+  html += '<h4>Anomalies ouvertes (' + ouvertes.length + ')</h4>' + (ouvertes.length
+    ? '<ul class="liste-priorite">' + ouvertes.map(function (a) {
+        return '<li>' + etiquetteNiveau(a.niveau) + ' ' + echapper(a.message || a.libelle) + ' <span class="petit">· ' +
+          echapper(a.typeServiceNom) + (a.debut ? ' · depuis le ' + dateLisible(a.debut) : '') + '</span></li>';
+      }).join('') + '</ul>'
+    : '<p class="petit">Aucune anomalie ouverte.</p>');
+  // Équipements (dernière visite)
+  var eq = f.equipements;
+  if (eq.lignes.length) {
+    html += '<h4>Équipements et outils (dernière visite)</h4><table class="table-fiche">' + eq.colonnes.map(function (c) {
+      var cas = eq.lignes[0].cases[c.id];
+      return '<tr><td>' + echapper(c.libelle) + '</td><td class="' + (!cas ? '' : cas.conforme ? 'conforme' : 'non-conforme') + '">' +
+        (!cas ? '–' : (cas.conforme ? '✔ ' : '✖ ') + echapper(cas.valeur) + ' <span class="petit">(' + dateLisible(cas.date) + ')</span>') + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  return html + '</div>';
+}
+
+/* --- Onglet « Vue services » : services × établissements --- */
+function htmlVueServices(p) {
+  if (!p || p.vueServices.lignes.length === 0) return '<p class="petit">Pas de données sur la période et les filtres choisis.</p>';
+  var v = p.vueServices;
+  var cellule = function (c) {
+    return !c || c.valeur === null ? '<td class="centre petit">–</td>'
+      : '<td class="nombre sans-coupure case-pec pec-' + c.situation.toLowerCase() + '" title="' + c.num + ' bénéficiaires sur ' + c.den + ' assurés reçus">' +
+        texteTaux(c.valeur) + '</td>';
+  };
+  var html = '<div class="carte"><h3>Vue services × établissements</h3>' +
+    '<p class="petit">Taux de prise en charge effective de chaque service. ' +
+    '<span class="pec-atteinte case-pec">vert</span> ≥ ' + texteTaux(p.cible) + ' · <span class="pec-tolerance case-pec">orange</span> zone de tolérance · ' +
+    '<span class="pec-rouge case-pec">rouge</span> < ' + texteTaux(p.cible - p.tolerance) + '. – = pas de données.</p>' +
+    '<div class="defilement"><table class="matrice vue-services"><tr><th>Service</th>' +
+    v.colonnes.map(function (c) { return '<th class="nombre col-etroite">' + echapper(c.nom) + '</th>'; }).join('') +
+    '<th class="nombre col-etroite">Ensemble</th></tr>';
+  var type = '';
+  v.lignes.forEach(function (l) {
+    if (l.typeServiceNom !== type) {
+      type = l.typeServiceNom;
+      html += '<tr class="ligne-groupe"><td colspan="' + (v.colonnes.length + 2) + '">' + echapper(type) + '</td></tr>';
+    }
+    html += '<tr><td>' + echapper(l.nom) + '</td>' + v.colonnes.map(function (c) { return cellule(l.cases[c.code]); }).join('') + cellule(l) + '</tr>';
+  });
+  return html + '</table></div></div>';
+}
+
 /* --- Prise en charge effective des assurés CMU : cible, écart, situation, rang --- */
 // [classe, libellé complet, libellé court (tableaux, écran étroit)]
 var LIBELLES_SITUATION = { ATTEINTE: ['conforme', '● Cible atteinte', '● Atteinte'], TOLERANCE: ['importante', '● Zone de tolérance', '● Tolérance'],
@@ -594,6 +714,18 @@ function htmlSituation(situation, court) {
 function texteTaux(v) { return v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %'; }
 function texteEcart(v) { return v === null || v === undefined ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + String(Math.abs(v)).replace('.', ',') + ' pt'; }
 
+/** Évolution par semaine : le taux progresse-t-il ? (tableau de bord et fiche établissement) */
+function htmlEvolutionPec(p) {
+  if (p.semaines.length < 2) return '';
+  return '<h4>Évolution par semaine</h4>' + p.semaines.map(function (s) {
+    return s.valeur === null
+      ? barreHorizontale('Semaine du ' + dateLisible(s.debut), 0, '–', 'Pas de données')
+      : '<div class="barre-pec pec-' + s.situation.toLowerCase() + '">' +
+        barreHorizontale('Semaine du ' + dateLisible(s.debut), Math.min(s.valeur, 100), texteTaux(s.valeur),
+                         s.num + ' bénéficiaires sur ' + s.den + ' assurés reçus') + '</div>';
+  }).join('');
+}
+
 function htmlPriseEnCharge(p) {
   if (!p) return '';
   var g = p.global;
@@ -605,16 +737,7 @@ function htmlPriseEnCharge(p) {
     '<span class="petit">Écart à la cible : <strong>' + texteEcart(g.ecart) + '</strong> · ' +
     Number(g.num).toLocaleString('fr-FR') + ' bénéficiaires sur ' + Number(g.den).toLocaleString('fr-FR') + ' assurés reçus</span></div>';
   // Valeur du réseau : seulement si elle diffère de celle affichée (filtres), sinon ce serait un doublon
-  // Évolution par semaine : le taux progresse-t-il ?
-  if (p.semaines.length > 1) {
-    html += '<h4>Évolution par semaine</h4>' + p.semaines.map(function (s) {
-      return s.valeur === null
-        ? barreHorizontale('Semaine du ' + dateLisible(s.debut), 0, '–', 'Pas de données')
-        : '<div class="barre-pec pec-' + s.situation.toLowerCase() + '">' +
-          barreHorizontale('Semaine du ' + dateLisible(s.debut), Math.min(s.valeur, 100), texteTaux(s.valeur),
-                           s.num + ' bénéficiaires sur ' + s.den + ' assurés reçus') + '</div>';
-    }).join('');
-  }
+  html += htmlEvolutionPec(p);
   // Services en zone rouge pas revus depuis longtemps : où retourner d'abord
   if (p.aRevisiter.length) {
     html += '<h4>À revisiter en priorité <span class="petit">(zone rouge, dernière visite il y a plus de ' + p.delaiRevisite + ' jours)</span></h4><ul class="liste-priorite">' +

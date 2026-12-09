@@ -378,6 +378,7 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
   var global = { num: 0, den: 0, nbFiches: 0 };
   // Par service affiché : établissement + poste
   var services = {};
+  var matrice = {};   // matrice['URGENCES|URG_PED'] = { nom, cases: { E001: { num, den } }, num, den }
   fichesPeriode.forEach(function (f) {
     var s = sommes(f);
     if (!s) return;
@@ -385,6 +386,13 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
     var cle = f.etabCode + '|' + cleDuPoste(f);
     if (!services[cle]) services[cle] = { cle: cle, etabCode: f.etabCode, etabNom: f.etabNom, nom: libelleService(f), num: 0, den: 0 };
     services[cle].num += s[0]; services[cle].den += s[1];
+    // Vue services : une ligne par service (même code dans tous les établissements), une colonne par établissement
+    var poste = cleDuPoste(f);
+    if (!matrice[poste]) matrice[poste] = { cle: poste, typeServiceNom: f.typeServiceNom, nom: f.serviceNom || f.typeServiceNom, cases: {}, num: 0, den: 0 };
+    var m = matrice[poste];
+    if (!m.cases[f.etabCode]) m.cases[f.etabCode] = { num: 0, den: 0 };
+    m.cases[f.etabCode].num += s[0]; m.cases[f.etabCode].den += s[1];
+    m.num += s[0]; m.den += s[1];
   });
 
   // Réseau : toutes les fiches reçues (tous établissements) + les résumés des fiches hors périmètre,
@@ -454,6 +462,16 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
   return {
     code: ind.id, libelle: ind.libelle, cible: cible, tolerance: tolerance,
     semaines: semaines, aRevisiter: aRevisiter, delaiRevisite: delaiRevisite,
+    // Vue services × établissements : colonnes = établissements affichés ayant des données ; lignes = services
+    vueServices: {
+      colonnes: etablissements.filter(function (e) { return Object.keys(matrice).some(function (k) { return matrice[k].cases[e.code]; }); })
+        .map(function (e) { return { code: e.code, nom: e.nom }; }),
+      lignes: Object.keys(matrice).map(function (k) {
+        var m = completer(matrice[k]);
+        Object.keys(m.cases).forEach(function (c) { completer(m.cases[c]); });
+        return m;
+      }).sort(function (a, b) { return comparerTextes(a.typeServiceNom, b.typeServiceNom) || comparerTextes(a.nom, b.nom); })
+    },
     global: completer(global),
     reseau: completer(reseau),
     nbEtablissementsClasses: classes.length,

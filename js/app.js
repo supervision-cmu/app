@@ -86,6 +86,7 @@ function sauverEtatEcran() {
       choixEtablissement: choixEtablissement, choixTypeService: choixTypeService, choixDate: choixDate,
       filtreService: filtreService, filtreEtab: filtreEtab, filtreEtat: filtreEtat, filtreRecherche: filtreRecherche,
       tdbFiltres: tdbFiltres, tdbVueAnomalies: tdbVueAnomalies, adminOnglet: adminOnglet,
+      tdbOnglet: tdbOnglet, tdbEtabFiche: tdbEtabFiche,   // onglet du tableau de bord (superviseur)
       filtresParDefautPour: filtresParDefautPour
     }));
   } catch (e) { /* stockage indisponible : on repartira de l'écran d'accueil */ }
@@ -109,6 +110,8 @@ function retrouverEtatEcran() {
   filtreRecherche = etat.filtreRecherche || '';
   if (etat.tdbFiltres) tdbFiltres = { jours: etat.tdbFiltres.jours || '30', typeService: etat.tdbFiltres.typeService || '', etab: etat.tdbFiltres.etab || [] };
   tdbVueAnomalies = etat.tdbVueAnomalies || tdbVueAnomalies;
+  tdbOnglet = etat.tdbOnglet || 'ANOMALIES';
+  tdbEtabFiche = etat.tdbEtabFiche || '';
   adminOnglet = etat.adminOnglet || 'AGENTS';
   filtresParDefautPour = etat.filtresParDefautPour || '';   // filtres choisis à la main : gardés
   if (etat.ecran === 'ecran-choix') afficherEcranChoix();

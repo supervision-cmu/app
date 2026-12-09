@@ -325,6 +325,29 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .barre-pec.pec-rouge .plein { background: var(--couleur-erreur); }
 .liste-priorite { margin: 4px 0; padding-left: 18px; }
 .ligne-causes td { border-top: 0; padding-top: 0; color: var(--couleur-erreur); }
+/* Onglets du tableau de bord (superviseur), comme les feuilles d'un classeur */
+.onglets-tableau { display: flex; gap: 4px; overflow-x: auto; margin: 8px 0 12px; border-bottom: 2px solid var(--couleur-bordure); }
+.onglets-tableau button { flex-shrink: 0; border: 1px solid var(--couleur-bordure); border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: var(--couleur-fond); color: var(--couleur-texte); padding: 8px 12px; font: inherit; cursor: pointer; }
+.onglets-tableau button.actif { background: var(--couleur-carte); font-weight: 700; color: var(--couleur-principale); border-color: var(--couleur-principale); }
+/* Vue services : cases colorées selon la situation (le taux reste écrit) */
+.case-pec.pec-atteinte { background: rgba(10,125,44,0.15); }
+.case-pec.pec-tolerance { background: rgba(230,140,0,0.2); }
+.case-pec.pec-rouge { background: rgba(198,40,40,0.2); }
+span.case-pec { padding: 0 4px; border-radius: 4px; }
+.vue-services .ligne-groupe td { font-weight: 700; background: var(--couleur-fond); }
+.vue-services td:first-child { position: sticky; left: 0; background: var(--couleur-carte); }
+/* Fiche établissement */
+.choix-fiche { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.choix-fiche select { flex: 1; }
+.table-fiche { width: 100%; }
+.table-fiche .badge { white-space: nowrap; border-color: transparent; padding: 2px 0; }
+@media print {
+  /* Imprimer la fiche établissement seule, sur une page */
+  body * { visibility: hidden; }
+  #fiche-etablissement, #fiche-etablissement * { visibility: visible; }
+  #fiche-etablissement { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; border: 0; }
+}
 .carte-pec td .badge { border-color: transparent; padding: 2px 0; }   /* tableaux : sans cadre, plus étroit */
 .puce { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--couleur-bordure);
   background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-size: 0.9rem; cursor: pointer; }
