@@ -52,6 +52,17 @@
 
   <!-- Bandeau affiché uniquement en mode démonstration -->
   <div id="bandeau-demo" hidden>Mode démonstration : les données restent sur cet appareil.</div>
+  <!-- Premier choix du type de service : agent sans type de service par défaut (choix.js).
+       Écran bloquant : pas de bouton pour fermer, il faut choisir. -->
+  <div id="choix-obligatoire" class="fond-fenetre centre" hidden role="dialog" aria-modal="true" aria-labelledby="titre-choix-obligatoire">
+    <div class="fenetre">
+      <h2 id="titre-choix-obligatoire">Votre type de service</h2>
+      <p>Avant de commencer, choisissez le type de service dans lequel vous travaillez. Il vous sera proposé
+        en premier ; vous pourrez toujours remplir une fiche pour un autre.</p>
+      <div id="liste-choix-obligatoire" class="liste-choix-obligatoire"></div>
+    </div>
+  </div>
+
   <!-- Affiché quand une nouvelle version de l'application est prête (app.js) -->
   <div id="bandeau-mise-a-jour" hidden>Nouvelle version disponible.
     <button class="bouton" onclick="location.reload()">Mettre à jour</button></div>

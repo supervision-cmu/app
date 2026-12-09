@@ -81,7 +81,9 @@ async function synchroniser(manuelle) {
         depuis: heureDeReprise(),
         versionConfig: config ? config.version : '',
         // identifiants de toutes les fiches déjà envoyées (absent les autres fois : rien n'est envoyé)
-        idsAVerifier: verifier ? idsDesFichesEnvoyees() : undefined
+        idsAVerifier: verifier ? idsDesFichesEnvoyees() : undefined,
+        // type de service choisi à la première connexion, pas encore reçu par le serveur (choix.js)
+        typeServiceChoisi: lireLocal('typeServiceChoisi', '') || undefined
       }, 60);   // 60 s au plus : l'écriture de 20 fiches peut être plus longue qu'une simple lecture
 
       // Déconnexion pendant l'attente : la réponse concerne l'ancien agent, on n'écrit RIEN
@@ -114,6 +116,11 @@ async function synchroniser(manuelle) {
         ecrireLocal('verificationFiches', aujourdhui());   // faite pour aujourd'hui
         verifier = false;                                  // pas aux paquets suivants
       }
+      // Choix du type de service reçu par le serveur : plus besoin de l'envoyer.
+      // Sinon (ancien serveur, envoi raté) : on garde le choix fait sur le téléphone.
+      var choixEnAttente = lireLocal('typeServiceChoisi', '');
+      if (choixEnAttente && reponse.typeServiceChoisiRecu) effacerLocal('typeServiceChoisi');
+      else if (choixEnAttente && reponse.agent && !reponse.agent.typeService) reponse.agent.typeService = choixEnAttente;
       if (reponse.agent) {
         // Périmètre à jour (établissements de l'agent, modifiables dans l'onglet Agents)
         // (on part de la session ACTUELLE : son jeton a pu changer pendant l'envoi, avec le PIN)
@@ -142,6 +149,7 @@ async function synchroniser(manuelle) {
 
     // Succès : on remet le délai d'attente à sa valeur de départ
     delaiAvantNouvelEssai = 30;
+    verifierTypeServiceParDefaut();   // nouvel agent sans type de service par défaut (choix.js)
     nettoyerAnciennesFiches();
     if (manuelle) afficherMessage('Synchronisation terminée ✔');
     // Données du tableau de bord mises à jour en arrière-plan, quel que soit l'écran : elles seront

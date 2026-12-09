@@ -418,6 +418,51 @@ function retenirTypeServiceParDefaut(typeService, service) {
   filtresParDefautPour = '';
 }
 
+/* ---------- Premier choix du type de service (écran bloquant) ---------- */
+
+/**
+ * Un AGENT sans type de service par défaut (colonne H de l'onglet Agents vide : nouvel agent qui
+ * n'a encore validé aucune fiche) doit en choisir un avant de continuer : c'est lui qui est proposé
+ * en premier (« Votre service ») et qui sert de filtre par défaut.
+ * Appelée au démarrage de l'application et après chaque synchronisation.
+ * Un seul type de service possible : il est choisi d'office, sans rien demander.
+ */
+function verifierTypeServiceParDefaut() {
+  var agent = agentConnecte();
+  var bloc = document.getElementById('choix-obligatoire');
+  var types = (agent && agent.role === 'AGENT' && !agent.typeService && !sansEtablissement()) ? typesServiceProposes() : [];
+  if (types.length === 1) { choisirTypeServiceParDefaut(types[0].code); return; }
+  bloc.hidden = types.length === 0;
+  if (types.length === 0) return;
+  document.getElementById('liste-choix-obligatoire').innerHTML = types.map(function (s) {
+    return '<button class="bouton" onclick="choisirTypeServiceParDefaut(\'' + echapper(s.code) + '\')">' + echapper(s.nom) + '</button>';
+  }).join('');
+}
+
+/** Types de service proposés dans au moins un des établissements de l'agent (ordre de l'onglet Types de service). */
+function typesServiceProposes() {
+  var config = configuration();
+  var codes = {};
+  config.etablissements.forEach(function (e) {
+    typesServiceDeLEtablissement(e.code).forEach(function (s) { codes[s.code] = true; });
+  });
+  return config.typesService.filter(function (s) { return codes[s.code]; });
+}
+
+/**
+ * L'agent a choisi : on l'enregistre sur le téléphone tout de suite (il peut continuer, même sans réseau)
+ * et on le note « à envoyer » : la synchronisation le transmet au serveur (colonne H de l'onglet Agents),
+ * pour qu'il ne soit pas redemandé sur un autre téléphone.
+ */
+function choisirTypeServiceParDefaut(code) {
+  retenirTypeServiceParDefaut(code, '');
+  ecrireLocal('typeServiceChoisi', code);
+  document.getElementById('choix-obligatoire').hidden = true;
+  choixTypeService = code;
+  if (ecranVisible() === 'ecran-choix') afficherEcranChoix();
+  setTimeout(function () { synchroniser(false); }, 0);   // après une synchronisation en cours, s'il y en a une
+}
+
 /** Types de service d'un établissement qui ont au moins une question, dans l'ordre de l'onglet Types de service. */
 function typesServiceDeLEtablissement(codeEtab) {
   var config = configuration();

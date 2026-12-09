@@ -226,6 +226,7 @@ function demarrerApplication() {
   } else {
     afficherTableauDeBord(); // un superviseur arrive directement sur le tableau de bord
   }
+  verifierTypeServiceParDefaut();   // nouvel agent : choix obligatoire du type de service (choix.js)
 }
 
 /** Ouvre / ferme le menu ☰. */

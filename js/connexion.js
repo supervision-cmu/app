@@ -180,6 +180,7 @@ function seDeconnecter() {
   effacerLocal('fiches');
   effacerLocal('derniereSynchro');
   effacerLocal('identiteBase');   // identité de l'onglet Saisies (synchronisation.js)
+  effacerLocal('typeServiceChoisi');   // premier choix du type de service pas encore envoyé (choix.js)
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
   // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut
