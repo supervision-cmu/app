@@ -320,7 +320,10 @@ function calculerTableauDeBord(donnees) {
   });
   resultat.equipements = tdbEquipements(indicateurs, etablissements, derniere, questionsParId);
   resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, agentsFiltres, donnees.contacts, aujourdhui);
-  resultat.pec = tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui);
+  resultat.pec = tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui,
+    fichesLieu, resultat.anomalies.ouvertes.concat(resultat.anomalies.recurrents,
+      // incidents de la période (règles EVENEMENT, ex. sorties sans entente préalable)
+      resultat.anomalies.incidents.filter(function (g) { return g.nbIncidents > 0 && !g.recurrent; })));
   return resultat;
 }
 
@@ -352,7 +355,7 @@ function comparerTextes(a, b) {
   return String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' });
 }
 
-function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui) {
+function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui, fichesLieu, anomaliesOuvertes) {
   var params = config.params || {};
   var code = String(params.indicateurPec || 'PEC').toUpperCase();
   var ind = (config.indicateurs || []).filter(function (i) { return i.id === code && i.type === 'RATIO'; })[0];
@@ -414,8 +417,43 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
   var rangDe = {};
   classes.forEach(function (e) { rangDe[e.code] = e; });
 
+  // Évolution semaine par semaine (7 jours glissants jusqu'à aujourd'hui), au plus 12 semaines : progresse-t-on ?
+  var semaines = [];
+  var nbSemaines = Math.min(12, Math.ceil((tdbJoursEntre(debut, aujourdhui) + 1) / 7));
+  for (var i = nbSemaines - 1; i >= 0; i--) {
+    var fin = tdbDateMoinsJours(aujourdhui, 7 * i), dbt = tdbDateMoinsJours(fin, 6);
+    if (dbt < debut && i > 0) continue;   // semaine incomplète en début de période : on ne l'affiche pas (trompeuse)
+    var sem = { debut: dbt < debut ? debut : dbt, fin: fin, num: 0, den: 0 };
+    fichesPeriode.forEach(function (f) {
+      if (f.dateVisite < sem.debut || f.dateVisite > sem.fin) return;
+      var s = sommes(f);
+      if (s) { sem.num += s[0]; sem.den += s[1]; }
+    });
+    semaines.push(completer(sem));
+  }
+
+  // Services en zone rouge : leurs anomalies ouvertes (causes probables) et la date de leur dernière visite.
+  // « À revisiter en priorité » : dernière visite plus ancienne que REVISITE_ROUGE_JOURS (7 par défaut).
+  var delaiRevisite = params.revisiteRougeJours === undefined ? 7 : Number(params.revisiteRougeJours);
+  var derniereVisite = {};
+  fichesLieu.forEach(function (f) {
+    var cle = f.etabCode + '|' + cleDuPoste(f);
+    if (!derniereVisite[cle] || f.dateVisite > derniereVisite[cle]) derniereVisite[cle] = f.dateVisite;
+  });
+  var listeServices = tdbRangs(Object.keys(services).map(function (c) { return completer(services[c]); }));
+  listeServices.forEach(function (s) {
+    s.derniereVisite = derniereVisite[s.cle] || '';
+    s.joursDepuisVisite = s.derniereVisite ? tdbJoursEntre(s.derniereVisite, aujourdhui) : null;
+    if (s.situation !== 'ROUGE') return;
+    s.causes = anomaliesOuvertes.filter(function (a) { return a.etabCode + '|' + a.poste === s.cle; })
+      .map(function (a) { return { niveau: a.niveau, message: (a.message || a.libelle) + (a.nbIncidents ? ' (' + a.nbIncidents + ' fois)' : '') }; });
+  });
+  var aRevisiter = listeServices.filter(function (s) { return s.situation === 'ROUGE' && s.joursDepuisVisite !== null && s.joursDepuisVisite > delaiRevisite; })
+    .sort(function (a, b) { return b.joursDepuisVisite - a.joursDepuisVisite; });
+
   return {
     code: ind.id, libelle: ind.libelle, cible: cible, tolerance: tolerance,
+    semaines: semaines, aRevisiter: aRevisiter, delaiRevisite: delaiRevisite,
     global: completer(global),
     reseau: completer(reseau),
     nbEtablissementsClasses: classes.length,
@@ -426,7 +464,7 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
                : { code: e.code, nom: e.nom, valeur: null, ecart: null, situation: null, rang: null, total: classes.length };
     }).sort(function (a, b) { return (a.rang || 9999) - (b.rang || 9999) || comparerTextes(a.nom, b.nom); }),
     // Services affichés, classés entre eux
-    services: tdbRangs(Object.keys(services).map(function (c) { return completer(services[c]); }))
+    services: listeServices
   };
 }
 
@@ -467,6 +505,7 @@ function tdbAnomalies(fiches, questions, reglesParQuestion, aujourdhui, debutPer
         if (!anomalie) {                            // nouvelle anomalie
           anomalie = {
             etabCode: f.etabCode, etabNom: f.etabNom, typeServiceCode: f.typeServiceCode, typeServiceNom: libelleService(f),
+            poste: cleDuPoste(f),   // le service (rubrique prise en charge : causes d'un service en zone rouge)
             questionId: q.id, libelle: q.libelle, statut: 'OUVERTE', debut: f.dateVisite, fin: '', nbConstats: 0
           };
           enCours[cle] = anomalie;

@@ -293,8 +293,10 @@ function dessinerTableau(t, texteSource) {
   var html = htmlFichesIncoherentes(t.incoherentes) + htmlFichesIncoherentes(t.aVerifier, true) + htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
   html += htmlChiffresCles(t.chiffresCles);
-  html += htmlPriseEnCharge(t.pec);   // finalité de l'application : pour TOUS les profils
   if (estSuperviseur()) {
+    // Finalité de la CMU : réservée aux superviseurs et administrateurs. L'agent constate les
+    // dysfonctionnements ; s'il voyait son taux, il pourrait être tenté de « l'améliorer » en saisissant de faux chiffres.
+    html += htmlPriseEnCharge(t.pec);
     html += '<div class="grille-tableau">';
     html += htmlIndicateursParFamille(t.indicateurs);
     html += '</div>';
@@ -603,6 +605,24 @@ function htmlPriseEnCharge(p) {
     '<span class="petit">Écart à la cible : <strong>' + texteEcart(g.ecart) + '</strong> · ' +
     Number(g.num).toLocaleString('fr-FR') + ' bénéficiaires sur ' + Number(g.den).toLocaleString('fr-FR') + ' assurés reçus</span></div>';
   // Valeur du réseau : seulement si elle diffère de celle affichée (filtres), sinon ce serait un doublon
+  // Évolution par semaine : le taux progresse-t-il ?
+  if (p.semaines.length > 1) {
+    html += '<h4>Évolution par semaine</h4>' + p.semaines.map(function (s) {
+      return s.valeur === null
+        ? barreHorizontale('Semaine du ' + dateLisible(s.debut), 0, '–', 'Pas de données')
+        : '<div class="barre-pec pec-' + s.situation.toLowerCase() + '">' +
+          barreHorizontale('Semaine du ' + dateLisible(s.debut), Math.min(s.valeur, 100), texteTaux(s.valeur),
+                           s.num + ' bénéficiaires sur ' + s.den + ' assurés reçus') + '</div>';
+    }).join('');
+  }
+  // Services en zone rouge pas revus depuis longtemps : où retourner d'abord
+  if (p.aRevisiter.length) {
+    html += '<h4>À revisiter en priorité <span class="petit">(zone rouge, dernière visite il y a plus de ' + p.delaiRevisite + ' jours)</span></h4><ul class="liste-priorite">' +
+      p.aRevisiter.map(function (s) {
+        return '<li><strong>' + echapper(s.nom) + '</strong> · ' + echapper(s.etabNom) + ' — ' + texteTaux(s.valeur) +
+          ', dernière visite il y a ' + s.joursDepuisVisite + ' jours</li>';
+      }).join('') + '</ul>';
+  }
   if (p.reseau.valeur !== null && p.reseau.valeur !== g.valeur) html += '<p class="petit">Réseau (' + p.nbEtablissementsClasses + ' établissement' + (p.nbEtablissementsClasses > 1 ? 's' : '') + ' avec des données) : ' + texteTaux(p.reseau.valeur) + '</p>';
   // Établissements : rang dans le réseau (1 = meilleur)
   var etabs = p.etablissements.filter(function (e) { return e.valeur !== null; });
@@ -622,7 +642,11 @@ function htmlPriseEnCharge(p) {
       p.services.map(function (s) {
         return '<tr><td class="nombre"><strong>' + s.rang + '</strong></td><td>' + echapper(s.nom) +
           (plusieursEtabs ? '<br><span class="petit">' + echapper(s.etabNom) + '</span>' : '') + '</td>' +
-          '<td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>';
+          '<td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>' +
+          // Zone rouge : les anomalies ouvertes du service, causes probables du faible taux
+          (s.causes ? '<tr class="ligne-causes"><td></td><td colspan="4" class="petit">' + (s.causes.length
+            ? 'Anomalies ouvertes : ' + s.causes.map(function (c) { return echapper(c.message) + (c.niveau === 'CRITIQUE' ? ' (critique)' : ''); }).join(' · ')
+            : 'Aucune anomalie ouverte : chercher la cause sur place.') + '</td></tr>' : '');
       }).join('') + '</table></div>';
   }
   return html + '</div>';

@@ -319,6 +319,12 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .carte-pec .badge { white-space: nowrap; }
 .carte-pec td, .carte-pec th { padding-left: 4px; padding-right: 4px; }
 .sans-coupure { white-space: nowrap; }
+/* Évolution par semaine : la barre prend la couleur de la situation */
+.barre-pec.pec-atteinte .plein { background: var(--couleur-ok); }
+.barre-pec.pec-tolerance .plein { background: var(--couleur-attente); }
+.barre-pec.pec-rouge .plein { background: var(--couleur-erreur); }
+.liste-priorite { margin: 4px 0; padding-left: 18px; }
+.ligne-causes td { border-top: 0; padding-top: 0; color: var(--couleur-erreur); }
 .carte-pec td .badge { border-color: transparent; padding: 2px 0; }   /* tableaux : sans cadre, plus étroit */
 .puce { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--couleur-bordure);
   background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-size: 0.9rem; cursor: pointer; }

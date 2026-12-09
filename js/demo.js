@@ -38,7 +38,8 @@ var CONFIG_DEMO = {
     delaiResolutionJours: 7,
     ciblePec: 80,          // prise en charge effective : cible (%)
     tolerancePec: 10,      // zone de tolérance sous la cible (points)
-    indicateurPec: 'PEC'
+    indicateurPec: 'PEC',
+    revisiteRougeJours: 7  // zone rouge : à revisiter au-delà de 7 jours sans visite
   },
   typesService: [
     { code: 'ACCUEIL', nom: 'Accueil', ordre: 1, description: 'Accueil et enregistrement des patients' },
@@ -494,7 +495,7 @@ var PARAMETRES_DEMO = {
   NOM_APPLICATION: 'nomApplication', JOURS_HISTORIQUE: 'joursHistorique', MODIFICATION_APRES_ENVOI: 'modificationApresEnvoi',
   DELAI_MODIFICATION_JOURS: 'delaiModificationJours', CAPTURE_GPS: 'captureGps', RECURRENCE_FENETRE: 'recurrenceFenetre',
   RECURRENCE_SEUIL: 'recurrenceSeuil', DELAI_RESOLUTION_JOURS: 'delaiResolutionJours',
-  CIBLE_PEC: 'ciblePec', TOLERANCE_PEC: 'tolerancePec', INDICATEUR_PEC: 'indicateurPec'
+  CIBLE_PEC: 'ciblePec', TOLERANCE_PEC: 'tolerancePec', INDICATEUR_PEC: 'indicateurPec', REVISITE_ROUGE_JOURS: 'revisiteRougeJours'
 };
 
 /** Même analyse que analyserControle du serveur : '' si la règle est bonne, sinon la raison. */
