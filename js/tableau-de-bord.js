@@ -774,9 +774,21 @@ function htmlCourbePec(p, titre) {
   svg += '<rect class="bande-tolerance" x="' + marge.gauche + '" y="' + y(p.cible) + '" width="' + l + '" height="' + (y(p.cible - p.tolerance) - y(p.cible)) + '"/>' +
     '<line class="ligne-cible" x1="' + marge.gauche + '" x2="' + (marge.gauche + l) + '" y1="' + y(p.cible) + '" y2="' + y(p.cible) + '"/>' +
     '<text class="etiquette-cible" x="' + (marge.gauche + l) + '" y="' + (y(p.cible) - 5) + '" text-anchor="end">Cible ' + texteTaux(p.cible) + '</text>';
-  // Dates en bas : début, milieu, fin
-  [jours[0], jours[Math.floor((jours.length - 1) / 2)], jours[jours.length - 1]].forEach(function (j, i) {
-    svg += '<text class="graduation" x="' + x(j.date) + '" y="' + (COURBE_HAUTEUR - 8) + '" text-anchor="' + ['start', 'middle', 'end'][i] + '">' + dateLisible(j.date).slice(0, 5) + '</text>';
+  // Dates en bas : début, milieu, fin, sans chevauchement.
+  // Un seul jour : une seule date, au centre. Date du milieu : le jour le plus proche du centre,
+  // seulement s'il est à plus de 50 px des deux bords (sinon les textes se chevauchent).
+  var etiquettes = [];
+  if (fin === debut) {
+    etiquettes.push([jours[0], 'middle']);
+  } else {
+    etiquettes.push([jours[0], 'start']);
+    var centre = marge.gauche + l / 2, milieu = jours[0];
+    jours.forEach(function (j) { if (Math.abs(x(j.date) - centre) < Math.abs(x(milieu.date) - centre)) milieu = j; });
+    if (x(milieu.date) - marge.gauche > 50 && marge.gauche + l - x(milieu.date) > 50) etiquettes.push([milieu, 'middle']);
+    etiquettes.push([jours[jours.length - 1], 'end']);
+  }
+  etiquettes.forEach(function (e) {
+    svg += '<text class="graduation" x="' + x(e[0].date) + '" y="' + (COURBE_HAUTEUR - 8) + '" text-anchor="' + e[1] + '">' + dateLisible(e[0].date).slice(0, 5) + '</text>';
   });
   // La courbe et ses points (couleur de la situation du jour, pour le point seulement)
   svg += '<path class="trace" d="' + jours.map(function (j, i) { return (i ? 'L' : 'M') + x(j.date).toFixed(1) + ' ' + y(j.valeur).toFixed(1); }).join(' ') + '"/>';
