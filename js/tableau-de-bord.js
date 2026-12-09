@@ -50,8 +50,14 @@ var tdbGravite = '';               // '' (toutes), 'CRITIQUE', 'IMPORTANT' ou 'I
 var tdbEntrees = null;             // données du dernier calcul (la fiche établissement refait le calcul pour UN établissement)
 
 // Onglets du superviseur, comme les feuilles du classeur de suivi (l'agent n'a que le suivi des anomalies)
-var ONGLETS_TABLEAU = [['ANOMALIES', 'Suivi des anomalies'], ['TABLEAU', 'Tableau de bord'], ['FICHE', 'Fiche établissement'],
-  ['SERVICES', 'Vue services'], ['AGENTS', 'Agents']];
+// [code, libellé, icône (tracé SVG 24×24)]
+var ONGLETS_TABLEAU = [
+  ['ANOMALIES', 'Anomalies', 'M12 3l9 16H3z M12 10v4 M12 17v.01'],
+  ['TABLEAU', 'Tableau de bord', 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2'],
+  ['FICHE', 'Fiche établissement', 'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h7'],
+  ['SERVICES', 'Vue services', 'M3 4h18v16H3z M3 10h18 M3 15h18 M9 4v16'],
+  ['AGENTS', 'Agents', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6 7-6s7 2 7 6 M17 11a3 3 0 1 0 0-6 M22 21c0-3-2-5-5-5']
+];
 var tdbOnglet = 'ANOMALIES';
 var tdbEtabFiche = '';             // établissement de l'onglet « Fiche établissement » ('' = le premier)
 
@@ -271,20 +277,22 @@ function texteSourceTableau() {
 /** Filtres de l'onglet affiché. sansEtab : la fiche établissement a son propre choix d'établissement. */
 function htmlFiltresTableau(sansEtab) {
   var config = configuration();
-  var html = '<div class="filtres">';
+  // Chaque liste a son intitulé (Période, Type de service, Établissement) : on sait ce qu'on filtre
+  var html = '<div class="filtres filtres-tableau">';
 
-  html += '<select onchange="changerFiltreTableau(\'jours\', this.value)">' +
+  html += '<label class="filtre"><span>Période</span><select onchange="changerFiltreTableau(\'jours\', this.value)">' +
     optionTdb('7', '7 derniers jours', tdbFiltres.jours) +
     optionTdb('30', '30 derniers jours', tdbFiltres.jours) +
     optionTdb('90', '90 derniers jours', tdbFiltres.jours) +
     optionTdb('365', '12 derniers mois', tdbFiltres.jours) +
-    optionTdb('36500', 'Depuis le début', tdbFiltres.jours) + '</select>';
+    optionTdb('36500', 'Depuis le début', tdbFiltres.jours) + '</select></label>';
 
-  html += '<select onchange="changerFiltreTableau(\'typeService\', this.value)">' + optionTdb('', 'Tous les types de service', tdbFiltres.typeService);
+  html += '<label class="filtre"><span>Type de service</span><select onchange="changerFiltreTableau(\'typeService\', this.value)">' + optionTdb('', 'Tous les types de service', tdbFiltres.typeService);
   choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.typeService); });
-  html += '</select>';
+  html += '</select></label>';
 
-  if (!sansEtab) html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab, (agentConnecte() || {}).etablissements) + '</select>';
+  if (!sansEtab) html += '<label class="filtre"><span>Établissement</span><select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' +
+    htmlOptionsEtab(config, tdbFiltres.etab, (agentConnecte() || {}).etablissements) + '</select></label>';
   return html + '</div>';
 }
 
@@ -342,6 +350,7 @@ function dessinerTableau(t, texteSource) {
   }
   document.getElementById('tdb-source').innerHTML = source;
   remplacerContenu(document.getElementById('tdb-corps'), html);
+  activerCourbes();   // survol des courbes (prise en charge effective)
 }
 
 /* --- 1. Suivi des anomalies : résumé, puis liste complète regroupée par établissement --- */
@@ -550,6 +559,14 @@ function choisirVueAnomalies(vue) {
 }
 
 /** Redessine avec les mêmes chiffres (changement d'affichage, sans nouveau calcul). */
+// La largeur des courbes suit l'écran : on redessine quand la fenêtre change de taille (rotation du téléphone…)
+var minuterieRedimension = null;
+window.addEventListener('resize', function () {
+  clearTimeout(minuterieRedimension);
+  minuterieRedimension = setTimeout(function () {
+    if (ecranVisible() === 'ecran-tableau' && document.querySelector('.cadre-courbe')) redessinerTableau();
+  }, 300);
+});
 function redessinerTableau() {
   if (tdbDernierResultat) dessinerTableau(tdbDernierResultat, texteSourceTableau());
 }
@@ -610,10 +627,11 @@ function indicateur(valeur, nom, ton, mentionAlerte) {
 
 /* --- Onglets du superviseur --- */
 function htmlOngletsTableau() {
-  return '<div class="onglets-tableau" role="tablist">' + ONGLETS_TABLEAU.map(function (o) {
+  // Barre d'onglets bleu foncé, collée sous l'en-tête quand on fait défiler : toujours visible
+  return '<nav class="onglets-tableau" role="tablist" aria-label="Rubriques du tableau de bord">' + ONGLETS_TABLEAU.map(function (o) {
     return '<button role="tab" aria-selected="' + (o[0] === tdbOnglet) + '" class="' + (o[0] === tdbOnglet ? 'actif' : '') +
-      '" onclick="choisirOngletTableau(\'' + o[0] + '\')">' + o[1] + '</button>';
-  }).join('') + '</div>';
+      '" onclick="choisirOngletTableau(\'' + o[0] + '\')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + o[2] + '"/></svg><span>' + o[1] + '</span></button>';
+  }).join('') + '</nav>';
 }
 
 function choisirOngletTableau(onglet) {
@@ -648,28 +666,20 @@ function htmlFicheEtablissement(t) {
     (tdbFiltres.typeService ? ' · ' + echapper(nomDuFiltreService(configuration(), tdbFiltres.typeService)) : '') + '</p>';
   // Résultats
   var e = p && p.etablissements[0];
-  var lignes = [['Fiches validées', f.chiffresCles.nbFiches]];
+  // Le taux en grand (même présentation que le tableau de bord), avec le rang dans le réseau
   if (p && p.global.valeur !== null) {
-    lignes.push(['Assurés CMU reçus', Number(p.global.den).toLocaleString('fr-FR')],
-      ['dont ayant bénéficié d\'une prestation CMU', Number(p.global.num).toLocaleString('fr-FR')],
-      ['Taux de prise en charge effective', texteTaux(p.global.valeur) + '<br>' + htmlSituation(p.global.situation, true)],
-      ['Cible', texteTaux(p.cible)], ['Écart à la cible', texteEcart(p.global.ecart)],
-      ['Rang dans le réseau (1 = meilleur)', e && e.rang ? e.rang + ' sur ' + e.total : '–']);
+    html += htmlResumePec(p, [['Rang', e && e.rang ? e.rang + ' / ' + e.total : '–'], ['Fiches', f.chiffresCles.nbFiches]]);
   }
+  var lignes = p && p.global.valeur !== null ? [] : [['Fiches validées', f.chiffresCles.nbFiches]];
   f.indicateurs.filter(function (i) { return i.type === 'RATIO' && i.valeur !== null; }).forEach(function (i) { lignes.push([i.libelle, texteTaux(i.valeur)]); });
-  html += '<h4>Résultats</h4><table class="table-fiche">' + lignes.map(function (l) {
+  if (lignes.length) html += '<h4 class="titre-section">Autres indicateurs</h4><table class="table-fiche">' + lignes.map(function (l) {
     return '<tr><td>' + echapper(l[0]) + '</td><td class="nombre">' + l[1] + '</td></tr>';
   }).join('') + '</table>';
-  if (p) html += htmlEvolutionPec(p);
+  if (p) html += htmlCourbePec(p, 'Évolution du taux, jour par jour');
   // Les services les plus éloignés de la cible
   if (p && p.services.length) {
     var bas = p.services.slice().reverse().slice(0, 10);
-    html += '<h4>Les ' + bas.length + ' services les plus éloignés de la cible</h4><table class="table-fiche">' +
-      '<tr><th>Service</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
-      bas.map(function (s) {
-        return '<tr><td>' + echapper(s.nom) + '</td><td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' +
-          texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>';
-      }).join('') + '</table>';
+    html += '<h4 class="titre-section">Les ' + bas.length + ' services les plus éloignés de la cible</h4>' + htmlClassement(bas, p, p.services.length + ' services de l\'établissement');
   }
   // Problèmes en cours
   var ouvertes = f.anomalies.ouvertes.concat(f.anomalies.recurrents);
@@ -732,65 +742,144 @@ function htmlSituation(situation, court) {
 function texteTaux(v) { return v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %'; }
 function texteEcart(v) { return v === null || v === undefined ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + String(Math.abs(v)).replace('.', ',') + ' pt'; }
 
-/** Évolution par semaine : le taux progresse-t-il ? (tableau de bord et fiche établissement) */
-function htmlEvolutionPec(p) {
-  if (p.semaines.length < 2) return '';
-  return '<h4>Évolution par semaine</h4>' + p.semaines.map(function (s) {
-    return s.valeur === null
-      ? barreHorizontale('Semaine du ' + dateLisible(s.debut), 0, '–', 'Pas de données')
-      : '<div class="barre-pec pec-' + s.situation.toLowerCase() + '">' +
-        barreHorizontale('Semaine du ' + dateLisible(s.debut), Math.min(s.valeur, 100), texteTaux(s.valeur),
-                         s.num + ' bénéficiaires sur ' + s.den + ' assurés reçus') + '</div>';
-  }).join('');
+/* --- Courbe du taux jour par jour (SVG dessiné à la main, sans bibliothèque) ---
+ * Une ligne (le taux de chaque jour de visite), un point par jour, la cible en tirets, la zone de
+ * tolérance en bande orange pâle. Survol / doigt : un trait vertical suit le jour le plus proche et
+ * une bulle donne la date, le taux et « bénéficiaires sur assurés ». Les valeurs restent lisibles sans
+ * survol dans « Voir les valeurs » (tableau). La largeur suit l'écran (redessin quand il change). */
+var COURBE_HAUTEUR = 220;
+
+function htmlCourbePec(p, titre) {
+  var jours = p.jours.filter(function (j) { return j.valeur !== null; });
+  if (jours.length === 0) return '';
+  var zone = document.getElementById('tdb-contenu');
+  var largeur = Math.max(280, (zone ? zone.clientWidth : 360) - 34);   // largeur de la carte, moins ses marges intérieures
+  var marge = { gauche: 40, droite: 14, haut: 14, bas: 28 };
+  var l = largeur - marge.gauche - marge.droite, h = COURBE_HAUTEUR - marge.haut - marge.bas;
+  // Échelle verticale : de 10 points sous la plus petite valeur (ou sous la zone de tolérance) à 100 %
+  var bas = Math.max(0, Math.floor(Math.min(p.cible - p.tolerance, Math.min.apply(null, jours.map(function (j) { return j.valeur; }))) / 10) * 10 - 10);
+  var haut = Math.max(100, Math.ceil(Math.max.apply(null, jours.map(function (j) { return j.valeur; })) / 10) * 10);
+  var debut = new Date(p.jours[0].date + 'T00:00:00').getTime(), fin = new Date(jours[jours.length - 1].date + 'T00:00:00').getTime();
+  var x = function (date) { return marge.gauche + (fin === debut ? l / 2 : (new Date(date + 'T00:00:00').getTime() - debut) / (fin - debut) * l); };
+  var y = function (v) { return marge.haut + h - (Math.min(v, haut) - bas) / (haut - bas) * h; };
+  var svg = '<svg class="courbe" width="' + largeur + '" height="' + COURBE_HAUTEUR + '" role="img" aria-label="' +
+    echapper(titre + ' : de ' + texteTaux(jours[0].valeur) + ' le ' + dateLisible(jours[0].date) + ' à ' +
+    texteTaux(jours[jours.length - 1].valeur) + ' le ' + dateLisible(jours[jours.length - 1].date)) + '">';
+  // Grille discrète (tous les 10 points) et graduations
+  for (var v = bas; v <= haut; v += 10) {
+    svg += '<line class="grille" x1="' + marge.gauche + '" x2="' + (marge.gauche + l) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
+      '<text class="graduation" x="' + (marge.gauche - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  }
+  // Zone de tolérance et cible
+  svg += '<rect class="bande-tolerance" x="' + marge.gauche + '" y="' + y(p.cible) + '" width="' + l + '" height="' + (y(p.cible - p.tolerance) - y(p.cible)) + '"/>' +
+    '<line class="ligne-cible" x1="' + marge.gauche + '" x2="' + (marge.gauche + l) + '" y1="' + y(p.cible) + '" y2="' + y(p.cible) + '"/>' +
+    '<text class="etiquette-cible" x="' + (marge.gauche + l) + '" y="' + (y(p.cible) - 5) + '" text-anchor="end">Cible ' + texteTaux(p.cible) + '</text>';
+  // Dates en bas : début, milieu, fin
+  [jours[0], jours[Math.floor((jours.length - 1) / 2)], jours[jours.length - 1]].forEach(function (j, i) {
+    svg += '<text class="graduation" x="' + x(j.date) + '" y="' + (COURBE_HAUTEUR - 8) + '" text-anchor="' + ['start', 'middle', 'end'][i] + '">' + dateLisible(j.date).slice(0, 5) + '</text>';
+  });
+  // La courbe et ses points (couleur de la situation du jour, pour le point seulement)
+  svg += '<path class="trace" d="' + jours.map(function (j, i) { return (i ? 'L' : 'M') + x(j.date).toFixed(1) + ' ' + y(j.valeur).toFixed(1); }).join(' ') + '"/>';
+  jours.forEach(function (j) {
+    svg += '<circle class="point pec-' + j.situation.toLowerCase() + '" cx="' + x(j.date).toFixed(1) + '" cy="' + y(j.valeur).toFixed(1) + '" r="' + (jours.length > 60 ? 2.5 : 4) + '"/>';
+  });
+  svg += '<line class="curseur" y1="' + marge.haut + '" y2="' + (marge.haut + h) + '" x1="0" x2="0" visibility="hidden"/></svg>';
+  var donnees = jours.map(function (j) { return [Math.round(x(j.date)), j.date, j.valeur, j.num, j.den, j.situation]; });
+  return '<div class="bloc-courbe"><h4>' + echapper(titre) + '</h4>' +
+    '<div class="cadre-courbe" data-points="' + echapper(JSON.stringify(donnees)) + '">' + svg + '<div class="bulle" hidden></div></div>' +
+    '<p class="legende-courbe petit"><span class="pastille-legende trace-legende"></span> taux du jour · ' +
+    '<span class="pastille-legende cible-legende"></span> cible · <span class="pastille-legende tolerance-legende"></span> zone de tolérance</p>' +
+    '<details class="valeurs-courbe"><summary>Voir les valeurs</summary><div class="defilement"><table>' +
+    '<tr><th>Jour</th><th class="nombre">Taux</th><th class="nombre">Bénéficiaires / assurés</th></tr>' +
+    jours.slice().reverse().map(function (j) {
+      return '<tr><td>' + dateLisible(j.date) + '</td><td class="nombre">' + texteTaux(j.valeur) + '</td><td class="nombre">' + j.num + ' / ' + j.den + '</td></tr>';
+    }).join('') + '</table></div></details></div>';
+}
+
+/** Rend les courbes interactives (après chaque affichage). La bulle est remplie avec textContent. */
+function activerCourbes() {
+  document.querySelectorAll('.cadre-courbe').forEach(function (cadre) {
+    if (cadre.dataset.actif) return;
+    cadre.dataset.actif = '1';
+    var points = JSON.parse(cadre.dataset.points);
+    var curseur = cadre.querySelector('.curseur'), bulle = cadre.querySelector('.bulle');
+    var montrer = function (evenement) {
+      var rect = cadre.querySelector('svg').getBoundingClientRect();
+      var px = evenement.clientX - rect.left, proche = points[0];
+      points.forEach(function (pt) { if (Math.abs(pt[0] - px) < Math.abs(proche[0] - px)) proche = pt; });
+      curseur.setAttribute('x1', proche[0]); curseur.setAttribute('x2', proche[0]); curseur.setAttribute('visibility', 'visible');
+      bulle.hidden = false;
+      bulle.textContent = '';
+      var valeur = document.createElement('strong'); valeur.textContent = texteTaux(proche[2]);
+      var detail = document.createElement('span'); detail.textContent = dateLisible(proche[1]) + ' · ' + proche[3] + ' / ' + proche[4] + ' assurés';
+      bulle.appendChild(valeur); bulle.appendChild(detail);
+      bulle.style.left = Math.min(Math.max(proche[0] - 70, 0), rect.width - 150) + 'px';
+    };
+    var cacher = function () { curseur.setAttribute('visibility', 'hidden'); bulle.hidden = true; };
+    cadre.addEventListener('pointermove', montrer);
+    cadre.addEventListener('pointerdown', montrer);
+    cadre.addEventListener('pointerleave', cacher);
+  });
+}
+
+/** Petite jauge horizontale : le taux, avec un repère à la cible. */
+function htmlJauge(valeur, situation, cible) {
+  return '<div class="jauge" aria-hidden="true"><span class="rempli pec-' + String(situation).toLowerCase() + '" style="width:' +
+    Math.min(100, Math.max(0, valeur)) + '%"></span><span class="repere-cible" style="left:' + cible + '%"></span></div>';
+}
+
+/** Tableau classé (établissements ou services) : rang, nom, jauge, taux, écart. */
+function htmlClassement(lignes, p, avecTotal, sousTitre) {
+  return '<div class="classement">' + lignes.map(function (e) {
+    var causes = e.causes ? '<div class="causes">' + (e.causes.length
+      ? e.causes.map(function (c) { return '<span class="cause' + (c.niveau === 'CRITIQUE' ? ' critique' : '') + '">' + echapper(c.message) + '</span>'; }).join('')
+      : '<span class="cause">Aucune anomalie ouverte : chercher la cause sur place</span>') + '</div>' : '';
+    return '<div class="ligne-classement">' +
+      '<span class="rang-rond pec-' + String(e.situation).toLowerCase() + '" title="Rang">' + e.rang + '</span>' +
+      '<div class="corps-classement"><div class="haut-classement"><span class="nom-classement">' + echapper(e.nom) +
+      (sousTitre && sousTitre(e) ? '<span class="petit"> · ' + echapper(sousTitre(e)) + '</span>' : '') + '</span>' +
+      '<span class="valeurs-classement"><strong>' + texteTaux(e.valeur) + '</strong><span class="petit">' + texteEcart(e.ecart) + '</span></span></div>' +
+      htmlJauge(e.valeur, e.situation, p.cible) + causes + '</div></div>';
+  }).join('') + (avecTotal ? '<p class="petit">Rang sur ' + avecTotal + ' (1 = meilleur). Le trait vertical marque la cible.</p>' : '') + '</div>';
+}
+
+/** Le taux en grand, sa situation, puis cible, écart, bénéficiaires (et des détails en plus : rang, réseau…). */
+function htmlResumePec(p, enPlus) {
+  var g = p.global;
+  return '<div class="resume-pec pec-' + g.situation.toLowerCase() + '">' +
+    '<div class="chiffre-pec"><span class="valeur-pec">' + texteTaux(g.valeur) + '</span>' + htmlSituation(g.situation) + '</div>' +
+    '<dl class="details-pec">' +
+    '<div><dt>Cible</dt><dd>' + texteTaux(p.cible) + '</dd></div>' +
+    '<div><dt>Écart</dt><dd>' + texteEcart(g.ecart) + '</dd></div>' +
+    '<div><dt>Bénéficiaires</dt><dd>' + Number(g.num).toLocaleString('fr-FR') + ' / ' + Number(g.den).toLocaleString('fr-FR') + '</dd></div>' +
+    (enPlus || []).map(function (d) { return '<div><dt>' + echapper(d[0]) + '</dt><dd>' + echapper(String(d[1])) + '</dd></div>'; }).join('') +
+    '</dl></div>';
 }
 
 function htmlPriseEnCharge(p) {
   if (!p) return '';
   var g = p.global;
-  var html = '<div class="carte carte-pec"><h3>' + echapper(p.libelle) + '</h3>' +
-    '<p class="petit">Assurés CMU ayant bénéficié d\'une prestation CMU / assurés CMU reçus. Cible : ' + texteTaux(p.cible) +
-    ' · zone de tolérance jusqu\'à ' + texteTaux(p.cible - p.tolerance) + '.</p>';
-  if (g.valeur === null) return html + '<p class="petit">Pas de données sur la période et les filtres choisis.</p></div>';
-  html += '<div class="ligne-pec"><span class="valeur-pec">' + texteTaux(g.valeur) + '</span>' + htmlSituation(g.situation) +
-    '<span class="petit">Écart à la cible : <strong>' + texteEcart(g.ecart) + '</strong> · ' +
-    Number(g.num).toLocaleString('fr-FR') + ' bénéficiaires sur ' + Number(g.den).toLocaleString('fr-FR') + ' assurés reçus</span></div>';
-  // Valeur du réseau : seulement si elle diffère de celle affichée (filtres), sinon ce serait un doublon
-  html += htmlEvolutionPec(p);
-  // Services en zone rouge pas revus depuis longtemps : où retourner d'abord
+  var html = '<section class="carte carte-pec"><div class="entete-carte"><h3>' + echapper(p.libelle) + '</h3>' +
+    '<p class="petit">Assurés CMU ayant bénéficié d\'une prestation CMU / assurés CMU reçus</p></div>';
+  if (g.valeur === null) return html + '<p class="petit">Pas de données sur la période et les filtres choisis.</p></section>';
+  html += htmlResumePec(p, p.reseau.valeur !== null && p.reseau.valeur !== g.valeur ? [['Réseau', texteTaux(p.reseau.valeur)]] : []);
+  html += htmlCourbePec(p, 'Évolution du taux, jour par jour');
+  // Où retourner d'abord
   if (p.aRevisiter.length) {
-    html += '<h4>À revisiter en priorité <span class="petit">(zone rouge, dernière visite il y a plus de ' + p.delaiRevisite + ' jours)</span></h4><ul class="liste-priorite">' +
+    html += '<div class="encart-priorite"><h4>À revisiter en priorité</h4><p class="petit">Zone rouge et dernière visite il y a plus de ' + p.delaiRevisite + ' jours</p><ul>' +
       p.aRevisiter.map(function (s) {
-        return '<li><strong>' + echapper(s.nom) + '</strong> · ' + echapper(s.etabNom) + ' — ' + texteTaux(s.valeur) +
-          ', dernière visite il y a ' + s.joursDepuisVisite + ' jours</li>';
-      }).join('') + '</ul>';
+        return '<li><span class="nom-classement">' + echapper(s.nom) + '</span><span class="petit"> · ' + echapper(s.etabNom) + '</span>' +
+          '<span class="droite"><strong>' + texteTaux(s.valeur) + '</strong> <span class="petit">· il y a ' + s.joursDepuisVisite + ' j</span></span></li>';
+      }).join('') + '</ul></div>';
   }
-  if (p.reseau.valeur !== null && p.reseau.valeur !== g.valeur) html += '<p class="petit">Réseau (' + p.nbEtablissementsClasses + ' établissement' + (p.nbEtablissementsClasses > 1 ? 's' : '') + ' avec des données) : ' + texteTaux(p.reseau.valeur) + '</p>';
-  // Établissements : rang dans le réseau (1 = meilleur)
   var etabs = p.etablissements.filter(function (e) { return e.valeur !== null; });
-  if (etabs.length) {
-    html += '<h4>Par établissement <span class="petit">(rang dans le réseau, 1 = meilleur)</span></h4><div class="defilement"><table>' +
-      '<tr><th class="nombre">Rang</th><th>Établissement</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
-      etabs.map(function (e) {
-        return '<tr><td class="nombre"><strong>' + e.rang + '</strong><span class="petit"> / ' + e.total + '</span></td><td>' + echapper(e.nom) + '</td>' +
-          '<td class="nombre sans-coupure">' + texteTaux(e.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(e.ecart) + '</td><td>' + htmlSituation(e.situation, true) + '</td></tr>';
-      }).join('') + '</table></div>';
-  }
-  // Services : classés entre eux (les plus éloignés de la cible en bas)
+  if (etabs.length) html += '<h4 class="titre-section">Par établissement</h4>' + htmlClassement(etabs, p, etabs[0].total + ' établissements du réseau');
   if (p.services.length) {
-    var plusieursEtabs = p.services.some(function (s) { return s.etabCode !== p.services[0].etabCode; });
-    html += '<h4>Par service <span class="petit">(rang parmi les ' + p.services.length + ' services affichés)</span></h4><div class="defilement"><table>' +
-      '<tr><th class="nombre">Rang</th><th>Service</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
-      p.services.map(function (s) {
-        return '<tr><td class="nombre"><strong>' + s.rang + '</strong></td><td>' + echapper(s.nom) +
-          (plusieursEtabs ? '<br><span class="petit">' + echapper(s.etabNom) + '</span>' : '') + '</td>' +
-          '<td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>' +
-          // Zone rouge : les anomalies ouvertes du service, causes probables du faible taux
-          (s.causes ? '<tr class="ligne-causes"><td></td><td colspan="4" class="petit">' + (s.causes.length
-            ? 'Anomalies ouvertes : ' + s.causes.map(function (c) { return echapper(c.message) + (c.niveau === 'CRITIQUE' ? ' (critique)' : ''); }).join(' · ')
-            : 'Aucune anomalie ouverte : chercher la cause sur place.') + '</td></tr>' : '');
-      }).join('') + '</table></div>';
+    var plusieurs = p.services.some(function (s) { return s.etabCode !== p.services[0].etabCode; });
+    html += '<h4 class="titre-section">Par service</h4>' +
+      htmlClassement(p.services, p, p.services.length + ' services affichés', plusieurs ? function (s) { return s.etabNom; } : null);
   }
-  return html + '</div>';
+  return html + '</section>';
 }
 
 /* --- 3. Indicateurs RATIO (barres en %) et TOTAL (tableau), regroupés par famille --- */

@@ -312,24 +312,96 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .badge.critique { color: var(--couleur-erreur); }
 .badge.importante { color: var(--couleur-attente); }
 .badge.conforme { color: var(--couleur-ok); border-color: transparent; padding: 2px 0; }
-/* Prise en charge effective (tableau de bord) : grand taux, situation, écart */
-.carte-pec h4 { margin: 14px 0 4px; }
-.ligne-pec { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.valeur-pec { font-size: 2rem; font-weight: 800; }
-.carte-pec .badge { white-space: nowrap; }
-.carte-pec td, .carte-pec th { padding-left: 4px; padding-right: 4px; }
+/* ============ TABLEAU DE BORD DU SUPERVISEUR (v1.39 : présentation retravaillée) ============ */
 .sans-coupure { white-space: nowrap; }
-/* Évolution par semaine : la barre prend la couleur de la situation */
-.barre-pec.pec-atteinte .plein { background: var(--couleur-ok); }
-.barre-pec.pec-tolerance .plein { background: var(--couleur-attente); }
-.barre-pec.pec-rouge .plein { background: var(--couleur-erreur); }
-.liste-priorite { margin: 4px 0; padding-left: 18px; }
-.ligne-causes td { border-top: 0; padding-top: 0; color: var(--couleur-erreur); }
-/* Onglets du tableau de bord (superviseur), comme les feuilles d'un classeur */
-.onglets-tableau { display: flex; gap: 4px; overflow-x: auto; margin: 8px 0 12px; border-bottom: 2px solid var(--couleur-bordure); }
-.onglets-tableau button { flex-shrink: 0; border: 1px solid var(--couleur-bordure); border-bottom: 0; border-radius: 8px 8px 0 0;
-  background: var(--couleur-fond); color: var(--couleur-texte); padding: 8px 12px; font: inherit; cursor: pointer; }
-.onglets-tableau button.actif { background: var(--couleur-carte); font-weight: 700; color: var(--couleur-principale); border-color: var(--couleur-principale); }
+/* Onglets : bande bleu foncé collée sous la barre du haut, onglet actif en blanc ; défile sur petit écran */
+.onglets-tableau { position: sticky; top: 56px; z-index: 8; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  margin: 4px -12px 12px; padding: 6px 12px; background: var(--couleur-principale); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+.onglets-tableau::-webkit-scrollbar { display: none; }
+.onglets-tableau button { flex-shrink: 0; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
+  background: transparent; color: rgba(255,255,255,0.82); padding: 8px 14px; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.onglets-tableau button:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.onglets-tableau button.actif { background: #fff; color: var(--couleur-principale); }
+.onglets-tableau svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Filtres : intitulé au-dessus de chaque liste */
+.filtres-tableau { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); padding: 10px 12px; }
+.filtres-tableau .filtre { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 150px; margin: 0; }
+.filtres-tableau .filtre > span { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--couleur-texte-doux); }
+.filtres-tableau select { width: 100%; }
+/* Cartes : titre et sous-titre, sections séparées par un trait fin */
+.carte-pec { padding: 16px; }
+.entete-carte h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.entete-carte .petit { margin: 0; }
+.titre-section { margin: 22px 0 8px; padding-top: 14px; border-top: 1px solid var(--couleur-bordure); font-size: 0.95rem; }
+/* Résumé : le grand taux + cible, écart, bénéficiaires */
+.resume-pec { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 14px 0 6px; padding: 14px 16px;
+  border-radius: var(--arrondi); border-left: 6px solid var(--couleur-texte-doux); background: var(--couleur-fond); }
+.resume-pec.pec-atteinte { border-left-color: var(--couleur-ok); }
+.resume-pec.pec-tolerance { border-left-color: var(--couleur-attente); }
+.resume-pec.pec-rouge { border-left-color: var(--couleur-erreur); }
+.chiffre-pec { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.valeur-pec { font-size: 2.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.details-pec { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0; }
+.details-pec div { display: flex; flex-direction: column; }
+.details-pec dt { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--couleur-texte-doux); }
+.details-pec dd { margin: 0; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.carte-pec .badge, .table-fiche .badge { white-space: nowrap; }
+/* Courbe jour par jour : traits fins, grille discrète, cible en tirets, tolérance en bande pâle */
+.bloc-courbe h4 { margin: 18px 0 6px; font-size: 0.95rem; }
+.cadre-courbe { position: relative; touch-action: pan-y; }
+.courbe { display: block; overflow: visible; }
+.courbe .grille { stroke: var(--couleur-bordure); stroke-width: 1; }
+.courbe .graduation { fill: var(--couleur-texte-doux); font-size: 11px; font-variant-numeric: tabular-nums; }
+.courbe .bande-tolerance { fill: var(--couleur-attente); opacity: 0.12; }
+.courbe .ligne-cible { stroke: var(--couleur-ok); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.courbe .etiquette-cible { fill: var(--couleur-ok); font-size: 11px; font-weight: 700; paint-order: stroke; stroke: var(--couleur-carte); stroke-width: 4px; }   /* liseré : reste lisible sur la courbe */
+.courbe .trace { fill: none; stroke: var(--couleur-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.courbe .point { stroke: var(--couleur-carte); stroke-width: 2; }
+.courbe .point.pec-atteinte { fill: var(--couleur-ok); }
+.courbe .point.pec-tolerance { fill: var(--couleur-attente); }
+.courbe .point.pec-rouge { fill: var(--couleur-erreur); }
+.courbe .curseur { stroke: var(--couleur-texte-doux); stroke-width: 1; }
+.bulle { position: absolute; top: 0; width: 150px; padding: 6px 10px; border-radius: 8px; pointer-events: none;
+  background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  display: flex; flex-direction: column; font-size: 0.8rem; }
+.bulle strong { font-size: 1.1rem; }
+.legende-courbe { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pastille-legende { display: inline-block; width: 16px; height: 0; margin: 0 2px 0 8px; vertical-align: middle; }
+.pastille-legende:first-child { margin-left: 0; }
+.trace-legende { border-top: 2px solid var(--couleur-accent); }
+.cible-legende { border-top: 2px dashed var(--couleur-ok); }
+.tolerance-legende { height: 10px; background: var(--couleur-attente); opacity: 0.25; border-radius: 2px; }
+.valeurs-courbe { margin-top: 6px; }
+.valeurs-courbe summary { cursor: pointer; font-size: 0.85rem; color: var(--couleur-accent); }
+/* À revisiter en priorité : encart rouge pâle */
+.encart-priorite { margin: 18px 0 4px; padding: 12px 14px; border-radius: var(--arrondi);
+  background: rgba(198,40,40,0.07); border: 1px solid rgba(198,40,40,0.25); }
+.encart-priorite h4 { margin: 0; color: var(--couleur-erreur); font-size: 0.95rem; }
+.encart-priorite .petit { margin: 2px 0 8px; }
+.encart-priorite ul { list-style: none; margin: 0; padding: 0; }
+.encart-priorite li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 6px 0; border-top: 1px solid rgba(198,40,40,0.15); }
+.encart-priorite .droite { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* Classements (établissements, services) : rang dans une pastille, jauge avec repère de cible */
+.classement { display: flex; flex-direction: column; }
+.ligne-classement { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--couleur-bordure); }
+.rang-rond { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.85rem;
+  color: #fff; background: var(--couleur-texte-doux); }
+.rang-rond.pec-atteinte { background: var(--couleur-ok); }
+.rang-rond.pec-tolerance { background: var(--couleur-attente); }
+.rang-rond.pec-rouge { background: var(--couleur-erreur); }
+.corps-classement { flex: 1; min-width: 0; }
+.haut-classement { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.nom-classement { font-weight: 600; }
+.valeurs-classement { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jauge { position: relative; height: 8px; margin-top: 6px; border-radius: 4px; background: var(--couleur-fond); }
+.jauge .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--couleur-texte-doux); }
+.jauge .rempli.pec-atteinte { background: var(--couleur-ok); }
+.jauge .rempli.pec-tolerance { background: var(--couleur-attente); }
+.jauge .rempli.pec-rouge { background: var(--couleur-erreur); }
+.jauge .repere-cible { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--couleur-texte); }
+.causes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.cause { font-size: 0.78rem; padding: 2px 8px; border-radius: 999px; background: rgba(178,106,0,0.12); color: var(--couleur-texte); }
+.cause.critique { background: rgba(198,40,40,0.14); }
 /* Vue services : cases colorées selon la situation (le taux reste écrit) */
 .case-pec.pec-atteinte { background: rgba(10,125,44,0.15); }
 .case-pec.pec-tolerance { background: rgba(230,140,0,0.2); }
@@ -337,18 +409,21 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 span.case-pec { padding: 0 4px; border-radius: 4px; }
 .vue-services .ligne-groupe td { font-weight: 700; background: var(--couleur-fond); }
 .vue-services td:first-child { position: sticky; left: 0; background: var(--couleur-carte); }
+.vue-services td.case-pec { border-left: 2px solid var(--couleur-carte); }
 /* Fiche établissement */
 .choix-fiche { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .choix-fiche select { flex: 1; }
 .table-fiche { width: 100%; }
-.table-fiche .badge { white-space: nowrap; border-color: transparent; padding: 2px 0; }
+.table-fiche .badge { border-color: transparent; padding: 2px 0; }
 @media print {
   /* Imprimer la fiche établissement seule, sur une page */
   body * { visibility: hidden; }
   #fiche-etablissement, #fiche-etablissement * { visibility: visible; }
   #fiche-etablissement { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; border: 0; }
+  .valeurs-courbe, .bulle { display: none; }
 }
-.carte-pec td .badge { border-color: transparent; padding: 2px 0; }   /* tableaux : sans cadre, plus étroit */
+/* Chiffres clés : valeur nette, intitulé en petites capitales */
+.indicateur .nom { font-size: 0.78rem; }
 .puce { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--couleur-bordure);
   background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-size: 0.9rem; cursor: pointer; }
 .puce.active { border: 2px solid var(--couleur-principale); font-weight: 700; color: var(--couleur-principale); }

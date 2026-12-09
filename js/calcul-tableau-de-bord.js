@@ -429,20 +429,15 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
   var rangDe = {};
   classes.forEach(function (e) { rangDe[e.code] = e; });
 
-  // Évolution semaine par semaine (7 jours glissants jusqu'à aujourd'hui), au plus 12 semaines : progresse-t-on ?
-  var semaines = [];
-  var nbSemaines = Math.min(12, Math.ceil((tdbJoursEntre(debut, aujourdhui) + 1) / 7));
-  for (var i = nbSemaines - 1; i >= 0; i--) {
-    var fin = tdbDateMoinsJours(aujourdhui, 7 * i), dbt = tdbDateMoinsJours(fin, 6);
-    if (dbt < debut && i > 0) continue;   // semaine incomplète en début de période : on ne l'affiche pas (trompeuse)
-    var sem = { debut: dbt < debut ? debut : dbt, fin: fin, num: 0, den: 0 };
-    fichesPeriode.forEach(function (f) {
-      if (f.dateVisite < sem.debut || f.dateVisite > sem.fin) return;
-      var s = sommes(f);
-      if (s) { sem.num += s[0]; sem.den += s[1]; }
-    });
-    semaines.push(completer(sem));
-  }
+  // Évolution jour par jour : taux de chaque jour de visite (bénéficiaires et assurés de toutes les fiches du jour)
+  var parJour = {};
+  fichesPeriode.forEach(function (f) {
+    var s = sommes(f);
+    if (!s) return;
+    if (!parJour[f.dateVisite]) parJour[f.dateVisite] = { date: f.dateVisite, num: 0, den: 0, nbFiches: 0 };
+    parJour[f.dateVisite].num += s[0]; parJour[f.dateVisite].den += s[1]; parJour[f.dateVisite].nbFiches++;
+  });
+  var jours = Object.keys(parJour).sort().map(function (d) { return completer(parJour[d]); });
 
   // Services en zone rouge : leurs anomalies ouvertes (causes probables) et la date de leur dernière visite.
   // « À revisiter en priorité » : dernière visite plus ancienne que REVISITE_ROUGE_JOURS (7 par défaut).
@@ -465,7 +460,7 @@ function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissement
 
   return {
     code: ind.id, libelle: ind.libelle, cible: cible, tolerance: tolerance,
-    semaines: semaines, aRevisiter: aRevisiter, delaiRevisite: delaiRevisite,
+    jours: jours, aRevisiter: aRevisiter, delaiRevisite: delaiRevisite,
     // Vue services × établissements : colonnes = établissements affichés ayant des données ; lignes = services
     vueServices: {
       colonnes: etablissements.filter(function (e) { return Object.keys(matrice).some(function (k) { return matrice[k].cases[e.code]; }); })
