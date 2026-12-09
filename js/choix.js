@@ -153,23 +153,27 @@ function afficherServices() {
       '<button class="bouton-lien" onclick="viderRechercheService(); afficherServices()">Tout afficher</button></p>';
   }
   var nbValidees = etats.filter(function (e) { return e.statut === 'faite'; }).length;   // toutes, même cachées par la recherche
-  // Trois blocs : 1. renseignés (du plus critique au moins critique), 2. brouillons, 3. à faire.
-  // Dans chaque bloc, ordre alphabétique (à criticité égale pour le bloc 1).
-  [['faite', 'Renseignés'], ['en-cours', 'Brouillons'], ['a-faire', 'À faire']].forEach(function (bloc) {
-    // Le service détaché en haut (« Votre service ») n'est pas répété dans les blocs
-    var tuiles = affiches.filter(function (e) { return e.statut === bloc[0] && e !== parDefaut; });
-    if (tuiles.length === 0) return;
-    tuiles.sort(function (a, b) {
-      if (bloc[0] === 'faite') {
+  // UNE liste, sous un seul titre (comme avant la v1.33) : l'état de chaque service se lit sur sa ligne
+  // (pastille, « À faire · 7 questions », badge). Ordre : 1. renseignés (du plus critique au moins critique),
+  // 2. brouillons, 3. à faire ; dans chaque groupe, ordre alphabétique (à criticité égale pour le 1).
+  var tuiles = [];
+  ['faite', 'en-cours', 'a-faire'].forEach(function (statut) {
+    // Le service détaché en haut (« Votre service ») n'est pas répété dans la liste
+    var groupe = affiches.filter(function (e) { return e.statut === statut && e !== parDefaut; });
+    groupe.sort(function (a, b) {
+      if (statut === 'faite') {
         var ecart = comparerCriticite(a.criticite, b.criticite);
         if (ecart) return ecart;
       }
       return comparerNoms(a.poste.nom, b.poste.nom);
     });
-    html += '<h3 class="surtitre">' + bloc[1] + ' <span class="petit">· ' + tuiles.length + '</span></h3><div class="liste-services">';
+    tuiles = tuiles.concat(groupe);
+  });
+  if (tuiles.length > 0) {
+    html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
     tuiles.forEach(function (e) { html += htmlTuileService(e, false); });
     html += '</div>';
-  });
+  }
   if (nbValidees > 0) {
     html += '<button class="bouton bouton-ligne" onclick="partagerResumeDeLaVisite()">' + ICONE_PARTAGE +
       ' Partager le résumé de tous les services</button>';
