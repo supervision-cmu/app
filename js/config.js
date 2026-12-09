@@ -12,5 +12,5 @@
 */
 var CONFIG = {
   URL_API: 'https://script.google.com/macros/s/AKfycbzq1NIt-uq9kvN3AYGaH6ZCObSyruJRx94mK9vJFtXWMQZQOMaoXflxLabcUl-TEpb1/exec',
-  VERSION_APPLICATION: '1.32'
+  VERSION_APPLICATION: '1.45'
 };

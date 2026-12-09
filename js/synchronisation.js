@@ -65,6 +65,9 @@ async function synchroniser(manuelle) {
   try {
     var fichesAEnvoyer = toutesLesFiches().filter(function (f) { return f.etatEnvoi === 'a_envoyer'; });
 
+    // Vérification du jour (une fois par jour, au premier appel) : voir oublierFichesDisparues
+    var verifier = lireLocal('verificationFiches', '') !== aujourdhui();
+
     // On fait au moins UN appel (pour recevoir les nouveautés), puis un appel par paquet restant.
     do {
       var paquet = fichesAEnvoyer.splice(0, TAILLE_PAQUET); // retire les 20 premières de la liste
@@ -76,7 +79,9 @@ async function synchroniser(manuelle) {
         jeton: session.jeton,
         fiches: paquet.map(preparerPourEnvoi),
         depuis: heureDeReprise(),
-        versionConfig: config ? config.version : ''
+        versionConfig: config ? config.version : '',
+        // identifiants de toutes les fiches déjà envoyées (absent les autres fois : rien n'est envoyé)
+        idsAVerifier: verifier ? idsDesFichesEnvoyees() : undefined
       }, 60);   // 60 s au plus : l'écriture de 20 fiches peut être plus longue qu'une simple lecture
 
       // Déconnexion pendant l'attente : la réponse concerne l'ancien agent, on n'écrit RIEN
@@ -104,6 +109,11 @@ async function synchroniser(manuelle) {
       var baseVidee = baseVideeSurLeServeur(reponse.identiteBase);
       traiterResultatsEnvoi(reponse.resultats);
       integrerFichesDuServeur(reponse.fiches);
+      if (verifier && Array.isArray(reponse.idsDisparus)) {
+        oublierFichesDisparues(reponse.idsDisparus);
+        ecrireLocal('verificationFiches', aujourdhui());   // faite pour aujourd'hui
+        verifier = false;                                  // pas aux paquets suivants
+      }
       if (reponse.agent) {
         // Périmètre à jour (établissements de l'agent, modifiables dans l'onglet Agents)
         // (on part de la session ACTUELLE : son jeton a pu changer pendant l'envoi, avec le PIN)
@@ -222,6 +232,29 @@ function baseVideeSurLeServeur(identiteBase) {
   });
   ecrireLocal('fiches', fichesParId);
   return true;
+}
+
+/** Identifiants de toutes les fiches déjà envoyées gardées sur ce téléphone (vérification du jour). */
+function idsDesFichesEnvoyees() {
+  var fichesParId = lireLocal('fiches', {});
+  return Object.keys(fichesParId).filter(function (id) { return fichesParId[id].etatEnvoi === 'envoyee'; });
+}
+
+/**
+ * Vérification du jour (v1.44) : la synchronisation habituelle ne reçoit que les fiches MODIFIÉES
+ * sur le serveur. Une fiche effacée à la main dans le Google Sheet (onglet Saisies) ne l'est pas :
+ * elle restait sur le téléphone. Une fois par jour, le téléphone envoie donc les identifiants de toutes
+ * ses fiches déjà envoyées, et le serveur répond par ceux qui n'existent plus (idsDisparus, 4_Synchronisation).
+ * On supprime ces fiches-là, et seulement si elles sont toujours « envoyées » : un brouillon ou une
+ * modification pas encore envoyée n'est jamais touché.
+ */
+function oublierFichesDisparues(ids) {
+  if (ids.length === 0) return;
+  var fichesParId = lireLocal('fiches', {});
+  ids.forEach(function (id) {
+    if (fichesParId[id] && fichesParId[id].etatEnvoi === 'envoyee') delete fichesParId[id];
+  });
+  ecrireLocal('fiches', fichesParId);
 }
 
 function integrerFichesDuServeur(fichesServeur) {

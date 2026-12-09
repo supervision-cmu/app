@@ -130,7 +130,11 @@ async function actualiserDonneesTableau() {
   try {
     // 5 minutes de marge : une fiche écrite pendant notre dernière lecture n'est pas perdue
     var depuis = tdbDonnees ? new Date(Date.parse(tdbDonnees.horodatage) - 5 * 60000).toISOString() : '';
-    var reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: depuis }, 60);
+    // Vérification du jour : comme pour les fiches (oublierFichesDisparues, synchronisation.js), on envoie
+    // une fois par jour les identifiants des fiches gardées ; le serveur répond par celles qui n'existent plus
+    var verifier = !!tdbDonnees && tdbDonnees.verifieLe !== aujourdhui();
+    var reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: depuis,
+      idsAVerifier: verifier ? Object.keys(tdbDonnees.fiches) : undefined }, 60);
     if (!reponse.ok) throw new Error(reponse.erreur);
     var anciennes = tdbDonnees;
     // Signature différente (format, périmètre, questions utiles ou leur type, JOURS_TABLEAU,
@@ -144,7 +148,11 @@ async function actualiserDonneesTableau() {
     // Déconnexion (ou autre utilisateur) pendant l'attente : cette réponse ne le concerne pas
     if (!agentConnecte() || agentConnecte().code !== codeAgent) { tdbActualisationEnCours = false; return; }
     tdbDonnees = fusionnerDonnees(anciennes, reponse);
-    if (reponse.fiches.length > 0 || reponse.complet) tdbFichesServeur = fichesDepuisDonnees(tdbDonnees);
+    var disparues = (anciennes && verifier && Array.isArray(reponse.idsDisparus)) ? reponse.idsDisparus : [];
+    disparues.forEach(function (id) { delete tdbDonnees.fiches[id]; });
+    // Tout rechargé (données à jour) ou vérification faite : plus de vérification aujourd'hui
+    if (!anciennes || (verifier && Array.isArray(reponse.idsDisparus))) tdbDonnees.verifieLe = aujourdhui();
+    if (reponse.fiches.length > 0 || reponse.complet || disparues.length > 0) tdbFichesServeur = fichesDepuisDonnees(tdbDonnees);
     try { await ecrireGrand('donneesTableau', tdbDonnees); } catch (e) { /* pas de copie : seul l'hors-ligne en pâtit */ }
     tdbEtatReseau = '';
   } catch (erreur) {
