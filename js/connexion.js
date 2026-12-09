@@ -183,7 +183,7 @@ function seDeconnecter() {
   effacerLocal('ficheEnCours');
   effacerLocal('demoInitialisee');
   // Choix de l'écran « Ma visite » et filtres : le prochain agent repart de SES valeurs par défaut
-  choixEtablissement = ''; choixTypeService = null; choixDate = '';
+  choixEtablissement = ''; choixTypeService = null; choixDate = ''; rechercheService = '';
   filtreService = ''; filtreEtab = []; filtresParDefautPour = '';
   tdbFiltres.typeService = ''; tdbFiltres.etab = [];
   oublierEtatEcran();   // le prochain agent ne retrouve pas l'écran du précédent (app.js)

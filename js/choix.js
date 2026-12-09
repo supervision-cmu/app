@@ -22,7 +22,9 @@
 // On mémorise le dernier choix pour ne pas le redemander à chaque fiche
 var choixEtablissement = '';
 var choixDate = '';
-var choixTypeService = null;   // type de service affichée ('' = toutes) ; null = pas encore choisie
+var choixTypeService = null;   // type de service affiché ('' = tous) ; null = pas encore choisi
+var rechercheService = '';     // texte du champ « Rechercher un service » ('' = tous les services)
+var SEUIL_RECHERCHE = 6;       // le champ de recherche apparaît à partir de ce nombre de tuiles
 
 function afficherEcranChoix() {
   // Un superviseur qui vient de modifier ou d'annuler une fiche revient à la liste des fiches
@@ -66,7 +68,7 @@ function afficherEcranChoix() {
     '<div class="carte-visite" id="carte-visite"></div>' +
     '<div class="zone-changer" id="zone-changer" hidden>' +
     '  <label>Établissement' +
-    '    <select id="choix-etablissement" onchange="choixEtablissement = this.value; afficherServices()">' + options + '</select>' +
+    '    <select id="choix-etablissement" onchange="choixEtablissement = this.value; viderRechercheService(); afficherServices()">' + options + '</select>' +
     '  </label>' +
     '  <label>Type de service' +
     '    <select id="choix-type-service" onchange="choixTypeService = this.value; afficherServices()">' + optionsTypesService + '</select>' +
@@ -75,6 +77,12 @@ function afficherEcranChoix() {
     '    <input type="date" id="choix-date" value="' + choixDate + '" max="' + aujourdhui() + '"' +
     '           onchange="choixDate = this.value; afficherServices()">' +
     '  </label>' +
+    '</div>' +
+    // Hors de « zone-services » : la liste se redessine à chaque lettre tapée sans faire perdre le clavier
+    '<div class="zone-recherche-service" id="zone-recherche-service" hidden>' +
+    '  <input type="search" id="recherche-service" placeholder="Rechercher un service…" aria-label="Rechercher un service" autocomplete="off"' +
+    '         value="' + echapper(rechercheService) + '" oninput="rechercheService = this.value; afficherServices()"' +
+    '         onkeydown="if (event.key === \'Enter\') this.blur()">' +
     '</div>' +
     '<div id="zone-services"></div>';
 
@@ -107,6 +115,9 @@ function afficherServices() {
   var etats = postes.map(function (s) { return etatDuService(s, choixEtablissement, choixDate); });
   var faits = etats.filter(function (e) { return e.statut === 'faite'; }).length;
   var pourcentage = postes.length ? Math.round(faits * 100 / postes.length) : 0;
+  // Champ « Rechercher un service » : seulement quand la liste est longue (ou qu'une recherche est en cours)
+  document.getElementById('zone-recherche-service').hidden = !(postes.length >= SEUIL_RECHERCHE || rechercheService);
+  var affiches = etats.filter(function (e) { return correspondARecherche(e.poste, rechercheService); });
 
   remplacerContenu(carte,
     '<div class="ligne-visite">' +
@@ -130,18 +141,26 @@ function afficherServices() {
     html += '<button class="bouton bouton-principal bouton-reprendre" onclick="ouvrirService(\'' + echapper(enCours.poste.code) + '\')">' +
       'Reprendre : ' + echapper(enCours.poste.nom) + ' (' + enCours.repondues + ' / ' + enCours.total + ') ›</button>';
   }
-  html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
-  var nbValidees = 0;
+  html += '<h3 class="surtitre">Services de l\'établissement</h3>';
+  if (affiches.length === 0) {
+    html += '<p class="petit">Aucun service ne correspond à « ' + echapper(rechercheService) + ' ». ' +
+      '<button class="bouton-lien" onclick="viderRechercheService(); afficherServices()">Tout afficher</button></p>';
+  }
+  html += '<div class="liste-services">';
+  var nbValidees = etats.filter(function (e) { return e.statut === 'faite'; }).length;   // toutes, même cachées par la recherche
   var groupe = '';   // type de service dont on affiche les services ('' = aucun groupe ouvert)
-  etats.forEach(function (e) {
+  affiches.forEach(function (e) {
     // Les services d'un type de service sont regroupés sous son nom, en retrait ; un type de service sans service reste seul
     var nouveauGroupe = e.poste.serviceCode ? e.poste.typeService : '';
     if (nouveauGroupe !== groupe) {
       if (groupe) html += '</div>';
       if (nouveauGroupe) {
-        var nb = etats.filter(function (x) { return x.poste.serviceCode && x.poste.typeService === nouveauGroupe; }).length;
+        var duGroupe = function (x) { return x.poste.serviceCode && x.poste.typeService === nouveauGroupe; };
+        var nb = etats.filter(duGroupe).length;
+        var nbAffiches = affiches.filter(duGroupe).length;   // avec une recherche : « 2 services sur 26 »
         html += '<div class="groupe-services" role="group" aria-label="' + echapper(e.poste.typeServiceNom) + '">' +
-          '<div class="titre-groupe">' + echapper(e.poste.typeServiceNom) + ' <span class="petit">· ' + nb + ' service' + (nb > 1 ? 's' : '') + '</span></div>';
+          '<div class="titre-groupe">' + echapper(e.poste.typeServiceNom) + ' <span class="petit">· ' +
+          (nbAffiches < nb ? nbAffiches + ' service' + (nbAffiches > 1 ? 's' : '') + ' sur ' + nb : nb + ' service' + (nb > 1 ? 's' : '')) + '</span></div>';
       }
       groupe = nouveauGroupe;
     }
@@ -156,7 +175,6 @@ function afficherServices() {
       '<span class="texte-service"><strong>' + echapper(e.poste.nom) + '</strong><span class="petit">' + echapper(e.detail) + '</span></span>' +
       e.badge + '</button>';
     if (e.statut === 'faite') {
-      nbValidees++;
       html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
         'aria-label="Partager le résumé : ' + echapper(e.poste.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
     }
@@ -169,6 +187,23 @@ function afficherServices() {
       ' Partager le résumé de tous les services</button>';
   }
   remplacerContenu(zone, html);   // après une synchronisation : rien ne bouge si rien n'a changé
+}
+
+/**
+ * Recherche dans « Ma visite » : chaque mot tapé doit se trouver dans le nom du service ou de son type
+ * de service, sans tenir compte des accents ni des majuscules (« pedia » trouve « Urgences pédiatriques »).
+ */
+function correspondARecherche(poste, texte) {
+  var sansAccents = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+  var cible = sansAccents(poste.nom + ' ' + poste.typeServiceNom);
+  return sansAccents(texte).split(/\s+/).every(function (mot) { return cible.indexOf(mot) >= 0; });
+}
+
+/** Efface la recherche (autre établissement, déconnexion, « Tout afficher »). */
+function viderRechercheService() {
+  rechercheService = '';
+  var champ = document.getElementById('recherche-service');
+  if (champ) champ.value = '';
 }
 
 /**

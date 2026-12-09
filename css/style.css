@@ -331,6 +331,10 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .zone-changer { background: var(--couleur-carte); border: 1px solid var(--couleur-bordure); border-radius: var(--arrondi); padding: 14px; margin-bottom: 12px; }
 .bouton-reprendre { min-height: 56px; text-align: left; }
 .liste-services { display: flex; flex-direction: column; gap: 8px; }
+/* « Rechercher un service » (écran Ma visite, liste longue) */
+.zone-recherche-service { margin: 8px 0; }
+.zone-recherche-service input { width: 100%; }
+.bouton-lien { background: none; border: 0; padding: 0; color: var(--couleur-accent); text-decoration: underline; font: inherit; cursor: pointer; }
 /* Services regroupés sous le nom de leur type de service, en retrait (écran Ma visite) */
 .groupe-services { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 3px solid var(--couleur-accent); }
 .titre-groupe { font-weight: 700; margin-top: 4px; }
