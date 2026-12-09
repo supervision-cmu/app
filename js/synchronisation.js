@@ -84,7 +84,7 @@ async function synchroniser(manuelle) {
         idsAVerifier: verifier ? idsDesFichesEnvoyees() : undefined,
         // type de service choisi à la première connexion, pas encore reçu par le serveur (choix.js)
         typeServiceChoisi: lireLocal('typeServiceChoisi', '') || undefined
-      }, 60);   // 60 s au plus : l'écriture de 20 fiches peut être plus longue qu'une simple lecture
+      }, 120);  // 2 minutes au plus : l'écriture de 20 fiches (et la vérification du jour) prend plus qu'une simple lecture
 
       // Déconnexion pendant l'attente : la réponse concerne l'ancien agent, on n'écrit RIEN
       // (sinon sa session et ses fiches seraient réécrites sur le téléphone après la déconnexion)

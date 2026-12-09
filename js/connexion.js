@@ -94,6 +94,9 @@ function ouvrirChangementPin(pinDonne) {
   document.getElementById('bouton-annuler-pin').textContent = invitation ? 'Plus tard' : 'Annuler';
   document.getElementById('message-pin').textContent = '';
   afficherEcran('ecran-pin');
+  // Le PIN passe avant le choix du type de service : la fenêtre bloquante (choix.js) est cachée,
+  // elle réapparaîtra à la fermeture de cet écran
+  document.getElementById('choix-obligatoire').hidden = true;
   document.getElementById(invitation ? 'pin-nouveau' : 'pin-actuel').focus();
 }
 
@@ -101,6 +104,7 @@ function ouvrirChangementPin(pinDonne) {
 function fermerChangementPin() {
   ['pin-actuel', 'pin-nouveau', 'pin-confirmation'].forEach(function (id) { document.getElementById(id).value = ''; });
   afficherEcran(ecranAvantPin && ecranAvantPin !== 'ecran-pin' ? ecranAvantPin : 'ecran-liste');
+  verifierTypeServiceParDefaut();   // nouvel agent : choix du type de service, maintenant que le PIN est réglé (choix.js)
 }
 
 /**

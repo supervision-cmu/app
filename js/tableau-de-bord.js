@@ -134,14 +134,14 @@ async function actualiserDonneesTableau() {
     // une fois par jour les identifiants des fiches gardées ; le serveur répond par celles qui n'existent plus
     var verifier = !!tdbDonnees && tdbDonnees.verifieLe !== aujourdhui();
     var reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: depuis,
-      idsAVerifier: verifier ? Object.keys(tdbDonnees.fiches) : undefined }, 60);
+      idsAVerifier: verifier ? Object.keys(tdbDonnees.fiches) : undefined }, 120);   // 2 min : 365 jours de données
     if (!reponse.ok) throw new Error(reponse.erreur);
     var anciennes = tdbDonnees;
     // Signature différente (format, périmètre, questions utiles ou leur type, JOURS_TABLEAU,
     // rechargement forcé) : les données gardées ne valent plus, on recharge tout.
     // Les anciennes restent utilisées tant que les nouvelles ne sont pas arrivées.
     if (anciennes && reponse.signature !== anciennes.signature) {
-      reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: '' }, 60);
+      reponse = await appelerServeur({ action: 'donneesTableau', code: codeAgent, jeton: session.jeton, depuis: '' }, 120);
       if (!reponse.ok) throw new Error(reponse.erreur);
       anciennes = null;
     }

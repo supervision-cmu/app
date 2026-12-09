@@ -14,12 +14,17 @@
  * Envoie « donnees » au serveur et renvoie la réponse (objet).
  * « async » signifie que la fonction attend la réponse du réseau sans bloquer l'écran.
  * On l'appelle avec « await » : var reponse = await appelerServeur({...});
- * « delaiSecondes » (facultatif, 30 par défaut) : temps d'attente maximum. Au-delà, on abandonne
+ * « delaiSecondes » (facultatif, DELAI_SERVEUR par défaut) : temps d'attente maximum. Au-delà, on abandonne
  * avec une erreur, comme si le réseau était coupé : un réseau faible ou sans Internet réel
  * ne doit pas bloquer l'écran indéfiniment.
  */
+// 90 secondes (30 avant la v1.50) : Google Apps Script met souvent 10 à 30 s à répondre (démarrage
+// à froid, Sheet volumineux, plusieurs agents en même temps). 30 s faisait échouer des appels qui
+// auraient abouti, d'où trop de messages « Impossible de joindre le serveur ».
+var DELAI_SERVEUR = 90;
+
 async function appelerServeur(donnees, delaiSecondes) {
-  var delai = delaiSecondes || 30;
+  var delai = delaiSecondes || DELAI_SERVEUR;
   var controleur = new AbortController();                                 // permet d'annuler la requête
   var minuteur = setTimeout(function () { controleur.abort(); }, delai * 1000);
   try {

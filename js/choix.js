@@ -463,6 +463,8 @@ function retenirTypeServiceParDefaut(typeService, service) {
 function verifierTypeServiceParDefaut() {
   var agent = agentConnecte();
   var bloc = document.getElementById('choix-obligatoire');
+  // PIN provisoire à changer d'abord : on attend la fermeture de l'écran du PIN (fermerChangementPin la rappelle)
+  if (ecranVisible() === 'ecran-pin') { bloc.hidden = true; return; }
   var types = (agent && agent.role === 'AGENT' && !agent.typeService && !sansEtablissement()) ? typesServiceProposes() : [];
   if (types.length === 1) { choisirTypeServiceParDefaut(types[0].code); return; }
   bloc.hidden = types.length === 0;
