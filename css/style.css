@@ -122,6 +122,15 @@ textarea { min-height: 70px; resize: vertical; }
 }
 .bouton-principal { background: var(--couleur-principale); border-color: var(--couleur-principale); color: #fff; width: 100%; }
 .bouton-danger { color: var(--couleur-erreur); }
+/* Bouton désactivé (envoi en cours…) : grisé. Bouton « occupé » : un rond qui tourne devant le texte */
+.bouton:disabled { opacity: 0.6; cursor: not-allowed; }
+.bouton.occupe { cursor: progress; }
+.bouton.occupe::before {
+  content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: tourner 0.8s linear infinite;
+}
+@keyframes tourner { to { transform: rotate(360deg); } }
 .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
 .boutons .bouton { flex: 1; }
 

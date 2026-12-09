@@ -250,7 +250,7 @@ async function enregistrerAgentAdmin(evenement) {
     service: document.getElementById('admin-service').value,
     actif: document.getElementById('admin-actif').checked
   };
-  bouton.disabled = true;
+  var liberer = occuperAdmin(bouton, agent.ligne ? 'Enregistrement…' : 'Création en cours…');
   try {
     var reponse = await appelAdmin('adminEnregistrerAgent', { agent: agent });
     if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
@@ -261,7 +261,7 @@ async function enregistrerAgentAdmin(evenement) {
   } catch (erreur) {
     zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
   } finally {
-    bouton.disabled = false;
+    liberer();
   }
 }
 
@@ -269,6 +269,7 @@ async function enregistrerAgentAdmin(evenement) {
 async function reinitialiserPinAdmin(code) {
   var a = adminAgents.filter(function (x) { return x.code === code; })[0];
   if (!a || !confirm('Donner un nouveau PIN provisoire à ' + a.nom + ' (' + a.code + ') ?\n\nSon PIN actuel ne marchera plus et ses téléphones devront se reconnecter.')) return;
+  var liberer = occuperAdmin(document.querySelector('#contenu-admin button[onclick^="reinitialiserPinAdmin"]'), 'Nouveau PIN en cours…');
   try {
     var reponse = await appelAdmin('adminReinitialiserPin', { ligne: a.ligne, cible: a.code });
     if (!reponse.ok) { alert(reponse.erreur); return; }
@@ -277,6 +278,8 @@ async function reinitialiserPinAdmin(code) {
     dessinerAdmin();
   } catch (erreur) {
     alert('Impossible de joindre le serveur. Vérifiez la connexion Internet.');
+  } finally {
+    liberer();
   }
 }
 
@@ -285,6 +288,7 @@ async function supprimerAgentAdmin(code) {
   var a = adminAgents.filter(function (x) { return x.code === code; })[0];
   if (!a || !confirm('Supprimer définitivement ' + a.nom + ' (' + a.code + ') ?\n\n' +
       'Ses fiches restent dans le Google Sheet. Pour suspendre seulement son accès, décochez plutôt « Actif ».')) return;
+  var liberer = occuperAdmin(document.querySelector('#contenu-admin .bouton-danger'), 'Suppression…');
   try {
     var reponse = await appelAdmin('adminSupprimerAgent', { ligne: a.ligne, cible: a.code });
     if (!reponse.ok) { alert(reponse.erreur); return; }
@@ -293,6 +297,8 @@ async function supprimerAgentAdmin(code) {
     afficherMessage(a.nom + ' a été supprimé.');
   } catch (erreur) {
     alert('Impossible de joindre le serveur. Vérifiez la connexion Internet.');
+  } finally {
+    liberer();
   }
 }
 

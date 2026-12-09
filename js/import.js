@@ -177,7 +177,7 @@ async function verifierImport() {
     return;
   }
   if (lignes.length === 0) { message.textContent = 'Aucune ligne remplie.'; return; }
-  bouton.disabled = true;
+  var liberer = occuperAdmin(bouton, 'Vérification…');
   try {
     var bilan = await appelAdmin('adminImporter', { type: importType, lignes: lignes, simulation: true });
     if (!bilan.ok) { message.textContent = bilan.erreur; return; }
@@ -186,17 +186,17 @@ async function verifierImport() {
   } catch (erreur) {
     message.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
   } finally {
-    bouton.disabled = false;
+    liberer();
   }
 }
 
 /** Bouton « Importer » : même envoi, pour de vrai. */
 async function lancerImport() {
   var bouton = document.getElementById('bouton-importer');
-  bouton.disabled = true;
+  var liberer = occuperAdmin(bouton, 'Import en cours…');
   try {
     var bilan = await appelAdmin('adminImporter', { type: importType, lignes: importLignes, simulation: false });
-    if (!bilan.ok) { document.getElementById('message-admin').textContent = bilan.erreur; bouton.disabled = false; return; }
+    if (!bilan.ok) { document.getElementById('message-admin').textContent = bilan.erreur; return; }
     if (bilan.config) ecrireLocal('config', bilan.config);
     adminRef = {};   // les listes de la console seront relues
     importLignes = null;
@@ -204,7 +204,8 @@ async function lancerImport() {
     afficherMessage('Import terminé ✔');
   } catch (erreur) {
     document.getElementById('message-admin').textContent = 'Impossible de joindre le serveur. Le Journal du Sheet dira si l\'import a eu lieu.';
-    bouton.disabled = false;
+  } finally {
+    liberer();   // après un import réussi, le bouton « Importer » a déjà disparu (bilan affiché à sa place)
   }
 }
 

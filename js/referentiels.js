@@ -344,7 +344,7 @@ async function enregistrerReferentielAdmin(evenement) {
   if (type === 'TYPES_SERVICE') valeurs.description = lire('description');
   if (type === 'SERVICES') Object.assign(valeurs, { typeService: lire('typeService'), etablissements: cochees('ref-etab') });
 
-  bouton.disabled = true;
+  var liberer = occuperAdmin(bouton);
   try {
     var reponse = await appelAdmin('adminEnregistrerReferentiel', { type: type, ligne: Number(formulaire.getAttribute('data-ligne')) || 0, valeurs: valeurs });
     if (!reponse.ok) { zoneMessage.textContent = reponse.erreur; return; }
@@ -353,7 +353,7 @@ async function enregistrerReferentielAdmin(evenement) {
   } catch (erreur) {
     zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
   } finally {
-    bouton.disabled = false;
+    liberer();
   }
 }
 
@@ -365,6 +365,7 @@ async function supprimerReferentielAdmin(ligne) {
   var titre = REF_ADMIN[type].titreLigne ? REF_ADMIN[type].titreLigne(x) : x.nom + ' » (' + x.code + ')';
   if (!confirm('Supprimer définitivement « ' + titre + (REF_ADMIN[type].titreLigne ? ' »' : '') + ' ?')) return;
   var zoneMessage = document.getElementById('message-admin');
+  var liberer = occuperAdmin(document.querySelector('#contenu-admin .bouton-danger'));
   try {
     // « cible » et non « code » : « code » porte déjà le code de l'administrateur (sa session), voir appelAdmin
     var reponse = await appelAdmin('adminSupprimerReferentiel', { type: type, ligne: ligne, cible: x.code || '', typeService: x.typeService || '', avant: x });
@@ -373,7 +374,33 @@ async function supprimerReferentielAdmin(ligne) {
     afficherMessage('Supprimé ✔');
   } catch (erreur) {
     zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
+  } finally {
+    liberer();
   }
+}
+
+/**
+ * Pendant un appel au serveur (ajout, enregistrement, suppression) : on montre que l'application travaille.
+ *   - le bouton touché affiche « Ajout en cours… », « Enregistrement… » ou « Suppression… » (ou le texte
+ *     « enCours » donné) avec un rond qui tourne ;
+ *   - tous les boutons, champs et listes de la console sont désactivés : pas de double envoi,
+ *     pas de modification ni de changement de rubrique pendant l'envoi.
+ * Renvoie la fonction qui remet tout comme avant (appelée dans « finally », même en cas d'erreur).
+ */
+function occuperAdmin(bouton, enCours) {
+  var zone = document.getElementById('contenu-admin');
+  var actifs = Array.prototype.filter.call(zone.querySelectorAll('button, input, select, textarea'), function (e) { return !e.disabled; });
+  actifs.forEach(function (e) { e.disabled = true; });
+  var texte = bouton ? bouton.textContent : '';
+  if (bouton) {
+    bouton.textContent = enCours || (bouton.classList.contains('bouton-danger') ? 'Suppression…' : (texte === 'Ajouter' ? 'Ajout en cours…' : 'Enregistrement…'));
+    bouton.classList.add('occupe');
+    bouton.setAttribute('aria-busy', 'true');
+  }
+  return function () {
+    actifs.forEach(function (e) { e.disabled = false; });
+    if (bouton) { bouton.textContent = texte; bouton.classList.remove('occupe'); bouton.removeAttribute('aria-busy'); }
+  };
 }
 
 /** Après un enregistrement ou une suppression : liste à jour, configuration du téléphone à jour. */
@@ -521,7 +548,7 @@ async function enregistrerFicheGenerique(evenement) {
   });
   if (!def.sansActif) valeurs.actif = document.getElementById('ref-actif').checked;
   else if (avant) valeurs.actif = avant.actif;
-  bouton.disabled = true;
+  var liberer = occuperAdmin(bouton);
   try {
     // « avant » : la ligne telle qu'affichée. Le serveur refuse d'écrire si elle a changé entre-temps.
     var reponse = await appelAdmin('adminEnregistrerReferentiel', { type: type, ligne: ligne, valeurs: valeurs, avant: avant });
@@ -531,6 +558,6 @@ async function enregistrerFicheGenerique(evenement) {
   } catch (erreur) {
     zoneMessage.textContent = 'Impossible de joindre le serveur. Vérifiez la connexion Internet.';
   } finally {
-    bouton.disabled = false;
+    liberer();
   }
 }
