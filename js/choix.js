@@ -147,33 +147,28 @@ function afficherServices() {
   if (parDefaut) {
     html += '<h3 class="surtitre">Votre service</h3><div class="liste-services service-par-defaut">' + htmlTuileService(parDefaut, true) + '</div>';
   }
-  html += '<h3 class="surtitre">Services de l\'établissement</h3>';
   if (affiches.length === 0) {
-    html += '<p class="petit">Aucun service ne correspond à « ' + echapper(rechercheService) + ' ». ' +
+    html += '<h3 class="surtitre">Services de l\'établissement</h3>' +
+      '<p class="petit">Aucun service ne correspond à « ' + echapper(rechercheService) + ' ». ' +
       '<button class="bouton-lien" onclick="viderRechercheService(); afficherServices()">Tout afficher</button></p>';
   }
-  html += '<div class="liste-services">';
   var nbValidees = etats.filter(function (e) { return e.statut === 'faite'; }).length;   // toutes, même cachées par la recherche
-  var groupe = '';   // type de service dont on affiche les services ('' = aucun groupe ouvert)
-  affiches.forEach(function (e) {
-    // Les services d'un type de service sont regroupés sous son nom, en retrait ; un type de service sans service reste seul
-    var nouveauGroupe = e.poste.serviceCode ? e.poste.typeService : '';
-    if (nouveauGroupe !== groupe) {
-      if (groupe) html += '</div>';
-      if (nouveauGroupe) {
-        var duGroupe = function (x) { return x.poste.serviceCode && x.poste.typeService === nouveauGroupe; };
-        var nb = etats.filter(duGroupe).length;
-        var nbAffiches = affiches.filter(duGroupe).length;   // avec une recherche : « 2 services sur 26 »
-        html += '<div class="groupe-services" role="group" aria-label="' + echapper(e.poste.typeServiceNom) + '">' +
-          '<div class="titre-groupe">' + echapper(e.poste.typeServiceNom) + ' <span class="petit">· ' +
-          (nbAffiches < nb ? nbAffiches + ' service' + (nbAffiches > 1 ? 's' : '') + ' sur ' + nb : nb + ' service' + (nb > 1 ? 's' : '')) + '</span></div>';
+  // Trois blocs : 1. renseignés (du plus critique au moins critique), 2. brouillons, 3. à faire.
+  // Dans chaque bloc, ordre alphabétique (à criticité égale pour le bloc 1).
+  [['faite', 'Renseignés'], ['en-cours', 'Brouillons'], ['a-faire', 'À faire']].forEach(function (bloc) {
+    var tuiles = affiches.filter(function (e) { return e.statut === bloc[0]; });
+    if (tuiles.length === 0) return;
+    tuiles.sort(function (a, b) {
+      if (bloc[0] === 'faite') {
+        var ecart = comparerCriticite(a.criticite, b.criticite);
+        if (ecart) return ecart;
       }
-      groupe = nouveauGroupe;
-    }
-    html += htmlTuileService(e, false, estServiceParDefaut(e.poste, agent));
+      return comparerNoms(a.poste.nom, b.poste.nom);
+    });
+    html += '<h3 class="surtitre">' + bloc[1] + ' <span class="petit">· ' + tuiles.length + '</span></h3><div class="liste-services">';
+    tuiles.forEach(function (e) { html += htmlTuileService(e, false); });
+    html += '</div>';
   });
-  if (groupe) html += '</div>';   // ferme le dernier groupe
-  html += '</div>';
   if (nbValidees > 0) {
     html += '<button class="bouton bouton-ligne" onclick="partagerResumeDeLaVisite()">' + ICONE_PARTAGE +
       ' Partager le résumé de tous les services</button>';
@@ -194,27 +189,64 @@ function correspondARecherche(poste, texte) {
 /**
  * Une tuile de « Ma visite » : un bloc bordé avec le bouton du service et, quand sa fiche est validée,
  * l'icône de partage à droite du badge. Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
- * enHaut : tuile détachée « Votre service » (son type de service est rappelé, puisqu'elle est hors de son groupe).
- * marquee : service par défaut, dans la liste (liseré à gauche).
+ * enHaut : tuile détachée « Votre service » (bordure bleue).
+ * Le type de service est rappelé au-dessus du nom du service (la liste n'est plus groupée par type de service).
+ * Un brouillon a un bouton « Abandonner » à droite.
  */
-function htmlTuileService(e, enHaut, marquee) {
+function htmlTuileService(e, enHaut) {
   var code = echapper(e.poste.code);
   var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
   var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
-  var html = '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + (enHaut || marquee ? ' par-defaut' : '') + '">' +
+  var html = '<div class="bloc-service"><div class="ligne-service ' + e.statut + (deplie ? ' deplie' : '') + (enHaut ? ' par-defaut' : '') + '">' +
     '<button class="service" onclick="' + action + '"' + (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
     '<span class="pastille-etat">' + e.pastille + '</span>' +
     '<span class="texte-service">' +
-    (enHaut && e.poste.serviceCode ? '<span class="petit">' + echapper(e.poste.typeServiceNom) + '</span>' : '') +
+    (e.poste.serviceCode ? '<span class="petit">' + echapper(e.poste.typeServiceNom) + '</span>' : '') +
     '<strong>' + echapper(e.poste.nom) + '</strong>' +
-    (marquee ? '<span class="etiquette-defaut">★ Votre service</span>' : '') +
     '<span class="petit">' + echapper(e.detail) + '</span></span>' +
     e.badge + '</button>';
   if (e.statut === 'faite') {
     html += '<button class="bouton-partage" onclick="partagerTexte(resumeDeLaFiche(lireFiche(\'' + echapper(e.fiche.id) + '\'), true))" ' +
       'aria-label="Partager le résumé : ' + echapper(e.poste.nom) + '" title="Partager le résumé">' + ICONE_PARTAGE + '</button>';
   }
+  if (e.statut === 'en-cours' && e.mienne) {
+    html += '<button class="bouton-partage bouton-abandon" onclick="abandonnerBrouillon(\'' + echapper(e.fiche.id) + '\')" ' +
+      'aria-label="Abandonner le brouillon : ' + echapper(e.poste.nom) + '" title="Abandonner le brouillon">' + ICONE_ABANDON + '</button>';
+  }
   return html + '</div>' + (deplie ? htmlResumeService(e.fiche) : '') + '</div>';
+}
+
+/** Criticité d'une fiche renseignée : [critiques, importantes, informations]. */
+function criticiteDesAnomalies(anomalies) {
+  return ['CRITIQUE', 'IMPORTANT', 'INFO'].map(function (niveau) {
+    return anomalies.filter(function (a) { return a.niveau === niveau; }).length;
+  });
+}
+
+/** Plus critique d'abord : plus de critiques, puis (à égalité) plus d'importantes, puis plus d'informations. */
+function comparerCriticite(a, b) {
+  for (var i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i] - a[i];
+  return 0;
+}
+
+/** Ordre alphabétique français, sans tenir compte des accents ni des majuscules. */
+function comparerNoms(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' });
+}
+
+/**
+ * Abandonner un brouillon (croix de sa tuile) : la fiche et ses réponses sont effacées du téléphone.
+ * Un brouillon n'est jamais envoyé : le serveur n'en sait rien.
+ */
+function abandonnerBrouillon(id) {
+  var fiche = lireFiche(id);
+  if (!fiche || fiche.statut !== 'BROUILLON') return;
+  if (!confirm('Abandonner le brouillon « ' + libelleService(fiche) + ' » ? Ses réponses seront effacées.')) return;
+  supprimerFicheLocale(id);
+  var enCours = lireLocal('ficheEnCours', null);
+  if (enCours && enCours.id === id) effacerLocal('ficheEnCours');
+  afficherMessage('Brouillon abandonné.');
+  afficherServices();
 }
 
 /**
@@ -243,7 +275,7 @@ function etatDuService(poste, codeEtab, date) {
   var total = questionsDuTypeService(poste.typeService).length;   // poste : voir postesDeLEtablissement
   var mienne = chercherFicheDuJour(codeEtab, poste.code, date);
   var fiche = mienne || chercherFicheDuJourCollegue(codeEtab, poste.code, date);
-  var e = { poste: poste, total: total, fiche: fiche, badge: '' };
+  var e = { poste: poste, total: total, fiche: fiche, badge: '', mienne: !!mienne, criticite: [0, 0, 0] };
 
   if (!fiche) {
     e.statut = 'a-faire'; e.pastille = ''; e.detail = 'À faire · ' + total + ' questions';
@@ -255,7 +287,9 @@ function etatDuService(poste, codeEtab, date) {
     e.statut = 'faite'; e.pastille = '✓';
     e.detail = 'Validée à ' + heureLisible(fiche.modifieLe) +
       (!mienne ? ' · par un collègue' : fiche.etatEnvoi === 'envoyee' ? ' · envoyée' : ' · en attente de réseau');
-    e.badge = badgeAnomalies(anomaliesDeLaFiche(fiche, configuration()));
+    var anomalies = anomaliesDeLaFiche(fiche, configuration());
+    e.badge = badgeAnomalies(anomalies);
+    e.criticite = criticiteDesAnomalies(anomalies);   // pour ranger les services renseignés
   }
   return e;
 }
@@ -316,6 +350,9 @@ function htmlResumeService(fiche) {
 }
 
 /** L'icône « partager » : trois points reliés (dessinée en SVG, elle prend la couleur du texte). */
+// Croix : abandonner un brouillon
+var ICONE_ABANDON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
+  '<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>';
 var ICONE_PARTAGE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
   '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/>' +
   '<path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></svg>';

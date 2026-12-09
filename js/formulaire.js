@@ -652,18 +652,41 @@ async function enregistrerFiche(valider) {
 }
 
 /**
- * Flèche « Retour » : rien n'est perdu. Une fiche pas encore validée qui a des réponses est gardée
- * en BROUILLON (le bouton « Reprendre » de l'accueil la rouvre). Une fiche déjà validée n'est
- * jamais repassée en brouillon : ses modifications non enregistrées sont abandonnées (après confirmation).
+ * Flèche « Retour ».
+ *  - Brouillon déjà enregistré : il est mis à jour (rien n'est perdu).
+ *  - Nouvelle fiche avec des réponses : l'agent choisit EXPLICITEMENT (fenêtre à 3 boutons) :
+ *    enregistrer un brouillon, abandonner la saisie, ou continuer à remplir.
+ *  - Fiche déjà validée : jamais repassée en brouillon ; ses modifications non enregistrées
+ *    sont abandonnées (après confirmation).
  */
 function quitterFormulaire() {
   var reponses = lireReponsesDuFormulaire();
   var aDesReponses = Object.keys(reponses).length > 0;
-  if (ficheCourante.statut !== 'VALIDEE' && aDesReponses) {
-    enregistrerFiche(false);
-    return;
-  }
-  annulerSaisie();
+  if (ficheCourante.statut === 'VALIDEE' || !aDesReponses) { annulerSaisie(); return; }
+  if (lireFiche(ficheCourante.id)) { enregistrerFiche(false); return; }   // brouillon existant
+  ouvrirChoixBrouillon();
+}
+
+/** Fenêtre « Enregistrer en brouillon / Abandonner la saisie / Continuer la saisie ». */
+function ouvrirChoixBrouillon() {
+  var fenetre = document.createElement('div');
+  fenetre.className = 'fond-fenetre';
+  fenetre.id = 'choix-brouillon';
+  fenetre.innerHTML =
+    '<div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-choix-brouillon">' +
+    '  <h2 id="titre-choix-brouillon">Quitter la fiche ?</h2>' +
+    '  <p class="petit">La fiche n\'est pas validée. Voulez-vous garder vos réponses dans un brouillon ?</p>' +
+    '  <button class="bouton bouton-principal" onclick="fermerChoixBrouillon(); enregistrerFiche(false)">Enregistrer en brouillon</button>' +
+    '  <button class="bouton bouton-danger" onclick="fermerChoixBrouillon(); ficheModifiee = false; annulerSaisie()">Abandonner la saisie</button>' +
+    '  <button class="bouton bouton-clair" onclick="fermerChoixBrouillon()">Continuer la saisie</button>' +
+    '</div>';
+  document.body.appendChild(fenetre);
+  fenetre.querySelector('.bouton-principal').focus();
+}
+
+function fermerChoixBrouillon() {
+  var fenetre = document.getElementById('choix-brouillon');
+  if (fenetre) fenetre.remove();
 }
 
 /** Abandon de la saisie (après confirmation s'il y a des changements). */
