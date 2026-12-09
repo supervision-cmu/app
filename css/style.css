@@ -453,6 +453,9 @@ span.case-pec { padding: 0 4px; border-radius: 4px; }
 .carte-visite strong { font-size: 1.15rem; }
 .carte-visite .progression { background: rgba(255,255,255,0.25); }
 .carte-visite .progression div { background: #7fd4b8; }
+/* Services regroupés sous leur type de service (« Accueil · 4 services ») */
+.groupe-services { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 3px solid var(--couleur-accent); }
+.titre-groupe { font-weight: 700; margin-top: 4px; }
 .ligne-visite { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 .carte-visite .ligne-visite > div { min-width: 0; }
 .carte-visite .ligne-visite strong { display: block; }

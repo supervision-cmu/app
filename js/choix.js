@@ -181,8 +181,25 @@ function afficherServices() {
     tuiles = tuiles.concat(groupe);
   });
   if (tuiles.length > 0) {
+    // Regroupés par type de service (ordre de l'onglet Types de service), comme avant la v1.33 :
+    // « Accueil · 4 services », puis ses services en retrait, dans l'ordre ci-dessus.
+    // Un type de service sans services reste une tuile seule, sans titre de groupe.
+    var ordreTypes = [];
+    postes.forEach(function (p) { if (ordreTypes.indexOf(p.typeService) < 0) ordreTypes.push(p.typeService); });
     html += '<h3 class="surtitre">Services de l\'établissement</h3><div class="liste-services">';
-    tuiles.forEach(function (e) { html += htmlTuileService(e, false); });
+    ordreTypes.forEach(function (type) {
+      var duType = tuiles.filter(function (e) { return e.poste.typeService === type; });
+      if (duType.length === 0) return;
+      if (!duType[0].poste.serviceCode) { duType.forEach(function (e) { html += htmlTuileService(e, false); }); return; }
+      var duGroupe = function (x) { return x.poste.serviceCode && x.poste.typeService === type; };
+      var nb = etats.filter(duGroupe).length;
+      var nbAffiches = affiches.filter(duGroupe).length;   // avec une recherche : « 2 services sur 26 »
+      html += '<div class="groupe-services" role="group" aria-label="' + echapper(duType[0].poste.typeServiceNom) + '">' +
+        '<div class="titre-groupe">' + echapper(duType[0].poste.typeServiceNom) + ' <span class="petit">· ' +
+        (nbAffiches < nb ? nbAffiches + ' service' + (nbAffiches > 1 ? 's' : '') + ' sur ' + nb : nb + ' service' + (nb > 1 ? 's' : '')) + '</span></div>';
+      duType.forEach(function (e) { html += htmlTuileService(e, false, true); });
+      html += '</div>';
+    });
     html += '</div>';
   }
   if (nbValidees > 0) {
@@ -206,10 +223,11 @@ function correspondARecherche(poste, texte) {
  * Une tuile de « Ma visite » : un bloc bordé avec le bouton du service et, quand sa fiche est validée,
  * l'icône de partage à droite du badge. Toucher un service validé déplie son résumé (au lieu d'ouvrir la fiche).
  * enHaut : tuile détachée « Votre service » (bordure bleue).
- * Le type de service est rappelé au-dessus du nom du service (la liste n'est plus groupée par type de service).
+ * dansGroupe : tuile placée sous le titre de son type de service ; sinon (« Votre service »), le type de service
+ * est rappelé au-dessus du nom du service.
  * Un brouillon a un bouton « Abandonner » à droite.
  */
-function htmlTuileService(e, enHaut) {
+function htmlTuileService(e, enHaut, dansGroupe) {
   var code = echapper(e.poste.code);
   var deplie = (e.statut === 'faite' && serviceDeplie === e.poste.code);
   var action = (e.statut === 'faite') ? 'deplierService(\'' + code + '\')' : 'ouvrirService(\'' + code + '\')';
@@ -217,7 +235,7 @@ function htmlTuileService(e, enHaut) {
     '<button class="service" onclick="' + action + '"' + (e.statut === 'faite' ? ' aria-expanded="' + deplie + '"' : '') + '>' +
     '<span class="pastille-etat">' + e.pastille + '</span>' +
     '<span class="texte-service">' +
-    (e.poste.serviceCode ? '<span class="petit">' + echapper(e.poste.typeServiceNom) + '</span>' : '') +
+    (e.poste.serviceCode && !dansGroupe ? '<span class="petit">' + echapper(e.poste.typeServiceNom) + '</span>' : '') +
     '<strong>' + echapper(e.poste.nom) + '</strong>' +
     '<span class="petit">' + echapper(e.detail) + '</span></span>' +
     e.badge + '</button>';
