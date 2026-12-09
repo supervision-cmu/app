@@ -89,13 +89,17 @@ function etabCorrespond(codeEtab, liste) {
  * Choix du filtre « établissement » (liste des fiches et tableau de bord).
  * La valeur d'une option est la liste écrite « E001;E002 » ('' = tous) : relue par listeDEtabs.
  */
-function htmlOptionsEtab(config, liste) {
+function htmlOptionsEtab(config, liste, miens) {
   var choisie = (liste || []).join(';');
   var option = function (valeur, nom) {
     return '<option value="' + echapper(valeur) + '"' + (valeur === choisie ? ' selected' : '') + '>' + echapper(nom) + '</option>';
   };
   var html = option('', 'Tous les établissements');
-  if (liste && liste.length > 1) html += option(choisie, 'Mes établissements (' + liste.length + ')');
+  // « Mes établissements » : ceux de l'utilisateur (miens), proposés même quand un autre choix est affiché
+  // (la liste est redessinée à chaque changement : sans cela, l'option disparaîtrait après « Tous »)
+  var mes = (miens || []).filter(function (c) { return trouver(config.etablissements, 'code', c); });
+  if (mes.length > 1) html += option(mes.join(';'), 'Mes établissements (' + mes.length + ')');
+  else if (liste && liste.length > 1) html += option(choisie, 'Mes établissements (' + liste.length + ')');
   config.etablissements.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); })
     .forEach(function (e) { html += option(e.code, e.nom); });
   return html;

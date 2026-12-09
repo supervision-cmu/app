@@ -31,6 +31,7 @@ function appliquerFiltresParDefaut() {
   filtreService = tdbFiltres.typeService = typeService;
   filtreEtab = etabs;
   tdbFiltres.etab = etabs.slice();   // copie : changer un filtre ne change pas l'autre
+  reinitialiserFiltresOnglets();     // chaque onglet du tableau de bord repart de ces filtres (tableau-de-bord.js)
 }
 
 /** Fiches visibles par l'utilisateur connecté (sans les fiches supprimées). */
@@ -112,7 +113,7 @@ function afficherListe() {
     '  <select onchange="filtreService = this.value; afficherListe()">' + optionsServices + '</select>' +
     // Filtre établissement : seulement s'il y en a plusieurs
     (config.etablissements.length > 1
-      ? '  <select onchange="filtreEtab = listeDEtabs(this.value); afficherListe()">' + htmlOptionsEtab(config, filtreEtab) + '</select>'
+      ? '  <select onchange="filtreEtab = listeDEtabs(this.value); afficherListe()">' + htmlOptionsEtab(config, filtreEtab, (agentConnecte() || {}).etablissements) + '</select>'
       : '') +
     '  <select onchange="filtreEtat = this.value; afficherListe()">' +
          optionEtat('toutes', 'Toutes') + optionEtat('a_envoyer', 'À envoyer') +

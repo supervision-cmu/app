@@ -27,8 +27,22 @@
   =====================================================================
 */
 
-// Filtres choisis (gardés quand on change d'écran). '' = tous.
+// Filtres de l'onglet affiché (gardés quand on change d'écran). '' = tous.
 var tdbFiltres = { jours: '30', typeService: '', etab: [] };   // etab : liste de codes, [] = tous
+// Superviseur : chaque onglet a SES filtres. Un onglet pas encore ouvert part des filtres par défaut
+// de l'utilisateur (tdbFiltresInitiaux, posés par appliquerFiltresParDefaut de liste.js).
+var tdbFiltresOnglets = {};
+var tdbFiltresInitiaux = { jours: '30', typeService: '', etab: [] };
+
+function copieFiltres(f) {
+  return { jours: f.jours, typeService: f.typeService, etab: (f.etab || []).slice() };
+}
+
+/** Nouveaux filtres par défaut (connexion, service par défaut changé) : tous les onglets repartent d'eux. */
+function reinitialiserFiltresOnglets() {
+  tdbFiltresInitiaux = copieFiltres(tdbFiltres);
+  tdbFiltresOnglets = {};
+}
 var tdbDernierResultat = null;   // dernier tableau affiché
 var tdbTexteSource = '';         // phrase indiquant d'où viennent les chiffres
 var tdbVueAnomalies = 'ouvertes';  // 'ouvertes', 'resolues' ou 'incidents'
@@ -50,7 +64,7 @@ async function afficherTableauDeBord() {
     return;
   }
   document.getElementById('ecran-tableau').innerHTML =
-    '<h2>Tableau de bord</h2>' + htmlFiltresTableau() +
+    '<h2>Tableau de bord</h2>' +
     '<div id="tdb-contenu"><p class="petit">Calcul en cours…</p></div>';
   await chargerDonneesGardees();
   calculerEtAfficher();
@@ -254,7 +268,8 @@ function texteSourceTableau() {
  *  FILTRES
  * --------------------------------------------------------------------- */
 
-function htmlFiltresTableau() {
+/** Filtres de l'onglet affiché. sansEtab : la fiche établissement a son propre choix d'établissement. */
+function htmlFiltresTableau(sansEtab) {
   var config = configuration();
   var html = '<div class="filtres">';
 
@@ -269,7 +284,7 @@ function htmlFiltresTableau() {
   choixDuFiltreService(config).forEach(function (s) { html += optionTdb(s.valeur, s.nom, tdbFiltres.typeService); });
   html += '</select>';
 
-  html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab) + '</select>';
+  if (!sansEtab) html += '<select onchange="changerFiltreTableau(\'etab\', listeDEtabs(this.value))">' + htmlOptionsEtab(config, tdbFiltres.etab, (agentConnecte() || {}).etablissements) + '</select>';
   return html + '</div>';
 }
 
@@ -304,10 +319,11 @@ function dessinerTableau(t, texteSource) {
   if (!estSuperviseur()) {
     // L'agent constate les dysfonctionnements : pas d'onglets, pas de taux (il pourrait être tenté de
     // « l'améliorer » en saisissant de faux chiffres).
-    html = suivi + htmlChiffresCles(t.chiffresCles);
+    html = htmlFiltresTableau() + suivi + htmlChiffresCles(t.chiffresCles);
   } else {
-    // Superviseur / administrateur : des onglets, comme les feuilles du classeur de suivi
-    html = htmlOngletsTableau();
+    // Superviseur / administrateur : des onglets, comme les feuilles du classeur de suivi,
+    // chacun avec SES filtres, affichés sous les onglets
+    html = htmlOngletsTableau() + htmlFiltresTableau(tdbOnglet === 'FICHE');
     if (tdbOnglet === 'ANOMALIES') html += suivi;
     else if (tdbOnglet === 'TABLEAU') {
       html += htmlChiffresCles(t.chiffresCles) + htmlPriseEnCharge(t.pec) +
@@ -601,8 +617,11 @@ function htmlOngletsTableau() {
 }
 
 function choisirOngletTableau(onglet) {
+  tdbFiltresOnglets[tdbOnglet] = tdbFiltres;   // on range les filtres de l'onglet quitté…
   tdbOnglet = onglet;
-  redessinerTableau();
+  tdbFiltres = tdbFiltresOnglets[onglet] || copieFiltres(tdbFiltresInitiaux);   // … et on prend ceux du nouvel onglet
+  tdbFiltresOnglets[onglet] = tdbFiltres;
+  calculerEtAfficher();   // les chiffres dépendent des filtres de l'onglet
   window.scrollTo(0, 0);
 }
 
@@ -613,9 +632,8 @@ function choisirEtabFiche(code) {
 }
 
 function htmlFicheEtablissement(t) {
-  var etabs = etablissementsDuService(configuration(), configuration().etablissements.filter(function (e) {
-    return etabCorrespond(e.code, tdbFiltres.etab);
-  }), tdbFiltres.typeService);
+  // Tous les établissements proposant le type de service filtré (la fiche a son propre choix d'établissement)
+  var etabs = etablissementsDuService(configuration(), configuration().etablissements, tdbFiltres.typeService);
   if (etabs.length === 0 || !tdbEntrees) return '<p class="petit">Aucun établissement pour ces filtres.</p>';
   if (!etabs.some(function (e) { return e.code === tdbEtabFiche; })) tdbEtabFiche = etabs[0].code;
   var etab = etabs.filter(function (e) { return e.code === tdbEtabFiche; })[0];
