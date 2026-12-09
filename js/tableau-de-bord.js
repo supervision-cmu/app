@@ -135,6 +135,7 @@ function fusionnerDonnees(ancien, reponse) {
   donnees.signature = reponse.signature;
   donnees.agents = reponse.agents;
   donnees.contacts = reponse.contacts;
+  donnees.reseau = reponse.reseau || [];   // résumés des fiches hors périmètre (rang dans le réseau), toujours complets
   Object.keys(reponse.noms).forEach(function (code) { donnees.noms[code] = reponse.noms[code]; });
   reponse.fiches.forEach(function (ligne) {
     if (ligne[6] === 'S') delete donnees.fiches[ligne[0]];   // fiche supprimée sur le serveur
@@ -217,7 +218,8 @@ function calculerEtAfficher() {
     filtres: { jours: Number(tdbFiltres.jours), typeService: tdbFiltres.typeService, etab: tdbFiltres.etab },
     aujourdhui: aujourdhui(),
     agents: agents,
-    contacts: tdbDonnees ? tdbDonnees.contacts : null   // connu du serveur seulement : alerte SYNCHRO
+    contacts: tdbDonnees ? tdbDonnees.contacts : null,   // connu du serveur seulement : alerte SYNCHRO
+    reseau: tdbDonnees ? (tdbDonnees.reseau || []) : []   // rang des établissements dans le réseau
   });
   dessinerTableau(tableau, texteSourceTableau());
 }
@@ -291,6 +293,7 @@ function dessinerTableau(t, texteSource) {
   var html = htmlFichesIncoherentes(t.incoherentes) + htmlFichesIncoherentes(t.aVerifier, true) + htmlSuiviAnomalies(t.anomalies);
   html += htmlAlertes(t.alertes);
   html += htmlChiffresCles(t.chiffresCles);
+  html += htmlPriseEnCharge(t.pec);   // finalité de l'application : pour TOUS les profils
   if (estSuperviseur()) {
     html += '<div class="grille-tableau">';
     html += htmlIndicateursParFamille(t.indicateurs);
@@ -573,6 +576,56 @@ function htmlChiffresCles(c) {
 function indicateur(valeur, nom, ton, mentionAlerte) {
   return '<div class="indicateur' + (ton ? ' ton-' + ton : '') + '"><div class="valeur">' + echapper(valeur) + '</div>' +
     '<div class="nom">' + echapper(nom) + (mentionAlerte ? ' <span class="mention-alerte">' + echapper(mentionAlerte) + '</span>' : '') + '</div></div>';
+}
+
+/* --- Prise en charge effective des assurés CMU : cible, écart, situation, rang --- */
+// [classe, libellé complet, libellé court (tableaux, écran étroit)]
+var LIBELLES_SITUATION = { ATTEINTE: ['conforme', '● Cible atteinte', '● Atteinte'], TOLERANCE: ['importante', '● Zone de tolérance', '● Tolérance'],
+  ROUGE: ['critique', '● Zone rouge', '● Rouge'] };
+
+function htmlSituation(situation, court) {
+  if (!situation) return '<span class="petit">–</span>';
+  var s = LIBELLES_SITUATION[situation];
+  return '<span class="badge ' + s[0] + '">' + (court ? s[2] : s[1]) + '</span>';
+}
+
+function texteTaux(v) { return v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %'; }
+function texteEcart(v) { return v === null || v === undefined ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + String(Math.abs(v)).replace('.', ',') + ' pt'; }
+
+function htmlPriseEnCharge(p) {
+  if (!p) return '';
+  var g = p.global;
+  var html = '<div class="carte carte-pec"><h3>' + echapper(p.libelle) + '</h3>' +
+    '<p class="petit">Assurés CMU ayant bénéficié d\'une prestation CMU / assurés CMU reçus. Cible : ' + texteTaux(p.cible) +
+    ' · zone de tolérance jusqu\'à ' + texteTaux(p.cible - p.tolerance) + '.</p>';
+  if (g.valeur === null) return html + '<p class="petit">Pas de données sur la période et les filtres choisis.</p></div>';
+  html += '<div class="ligne-pec"><span class="valeur-pec">' + texteTaux(g.valeur) + '</span>' + htmlSituation(g.situation) +
+    '<span class="petit">Écart à la cible : <strong>' + texteEcart(g.ecart) + '</strong> · ' +
+    Number(g.num).toLocaleString('fr-FR') + ' bénéficiaires sur ' + Number(g.den).toLocaleString('fr-FR') + ' assurés reçus</span></div>';
+  // Valeur du réseau : seulement si elle diffère de celle affichée (filtres), sinon ce serait un doublon
+  if (p.reseau.valeur !== null && p.reseau.valeur !== g.valeur) html += '<p class="petit">Réseau (' + p.nbEtablissementsClasses + ' établissement' + (p.nbEtablissementsClasses > 1 ? 's' : '') + ' avec des données) : ' + texteTaux(p.reseau.valeur) + '</p>';
+  // Établissements : rang dans le réseau (1 = meilleur)
+  var etabs = p.etablissements.filter(function (e) { return e.valeur !== null; });
+  if (etabs.length) {
+    html += '<h4>Par établissement <span class="petit">(rang dans le réseau, 1 = meilleur)</span></h4><div class="defilement"><table>' +
+      '<tr><th class="nombre">Rang</th><th>Établissement</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
+      etabs.map(function (e) {
+        return '<tr><td class="nombre"><strong>' + e.rang + '</strong><span class="petit"> / ' + e.total + '</span></td><td>' + echapper(e.nom) + '</td>' +
+          '<td class="nombre sans-coupure">' + texteTaux(e.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(e.ecart) + '</td><td>' + htmlSituation(e.situation, true) + '</td></tr>';
+      }).join('') + '</table></div>';
+  }
+  // Services : classés entre eux (les plus éloignés de la cible en bas)
+  if (p.services.length) {
+    var plusieursEtabs = p.services.some(function (s) { return s.etabCode !== p.services[0].etabCode; });
+    html += '<h4>Par service <span class="petit">(rang parmi les ' + p.services.length + ' services affichés)</span></h4><div class="defilement"><table>' +
+      '<tr><th class="nombre">Rang</th><th>Service</th><th class="nombre">Taux</th><th class="nombre">Écart</th><th>Situation</th></tr>' +
+      p.services.map(function (s) {
+        return '<tr><td class="nombre"><strong>' + s.rang + '</strong></td><td>' + echapper(s.nom) +
+          (plusieursEtabs ? '<br><span class="petit">' + echapper(s.etabNom) + '</span>' : '') + '</td>' +
+          '<td class="nombre sans-coupure">' + texteTaux(s.valeur) + '</td><td class="nombre sans-coupure">' + texteEcart(s.ecart) + '</td><td>' + htmlSituation(s.situation, true) + '</td></tr>';
+      }).join('') + '</table></div>';
+  }
+  return html + '</div>';
 }
 
 /* --- 3. Indicateurs RATIO (barres en %) et TOTAL (tableau), regroupés par famille --- */

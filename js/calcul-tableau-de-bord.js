@@ -310,8 +310,9 @@ function calculerTableauDeBord(donnees) {
   resultat.chiffresCles = tdbChiffresCles(fichesPeriode, etablissements, questionsParId);
   resultat.alertes = tdbAlertes(config.alertes || [], etablissements, fichesLieu,
                                 aujourdhui, agentsFiltres, donnees.contacts, filtres, nomDuFiltreService(config, filtres.typeService));
-  resultat.indicateurs = tdbIndicateurs(indicateurs, fichesPeriode, questionsParId);
-  resultat.parEtablissement = tdbParEtablissement(indicateurs, fichesPeriode, etablissements, questionsParId);
+  var codePec = String((config.params || {}).indicateurPec || 'PEC').toUpperCase();
+  resultat.indicateurs = tdbIndicateurs(indicateurs, fichesPeriode, questionsParId, codePec);
+  resultat.parEtablissement = tdbParEtablissement(indicateurs.filter(function (i) { return i.id !== codePec; }), fichesPeriode, etablissements, questionsParId);
   resultat.parEtablissement.forEach(function (e) {
     // Comme l'onglet du suivi : anomalies ouvertes + incidents récurrents
     e.anomaliesOuvertes = resultat.anomalies.ouvertes.concat(resultat.anomalies.recurrents)
@@ -319,7 +320,114 @@ function calculerTableauDeBord(donnees) {
   });
   resultat.equipements = tdbEquipements(indicateurs, etablissements, derniere, questionsParId);
   resultat.agents = tdbActiviteAgents(fichesPeriode, fichesLieu, agentsFiltres, donnees.contacts, aujourdhui);
+  resultat.pec = tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui);
   return resultat;
+}
+
+
+/* ---------------------------------------------------------------------
+ *  6. PRISE EN CHARGE EFFECTIVE DES ASSURÉS CMU (finalité de l'application)
+ *     taux = bénéficiaires d'une prestation CMU / assurés CMU reçus, en %
+ *     (indicateur de l'onglet Indicateurs dont le code est le paramètre INDICATEUR_PEC)
+ *     Situation : ≥ cible = atteinte ; ≥ cible − tolérance = zone de tolérance ; sinon zone rouge.
+ *     Rang (1 = meilleur) : établissements comparés dans TOUT le réseau (fiches hors du périmètre
+ *     résumées par le serveur : donnees.reseau) ; services comparés entre ceux affichés.
+ * --------------------------------------------------------------------- */
+function situationPec(valeur, cible, tolerance) {
+  if (valeur === null || valeur === undefined) return null;
+  if (valeur >= cible) return 'ATTEINTE';
+  return valeur >= cible - tolerance ? 'TOLERANCE' : 'ROUGE';
+}
+
+/** Rang de chaque valeur (1 = la plus haute ; ex aequo = même rang). */
+function tdbRangs(lignes) {
+  lignes.forEach(function (l) {
+    l.rang = 1 + lignes.filter(function (x) { return x.valeur > l.valeur; }).length;
+    l.total = lignes.length;
+  });
+  return lignes.sort(function (a, b) { return a.rang - b.rang || comparerTextes(a.nom, b.nom); });
+}
+
+function comparerTextes(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' });
+}
+
+function tdbPriseEnCharge(donnees, config, filtres, fichesPeriode, etablissements, questionsParId, debut, aujourdhui) {
+  var params = config.params || {};
+  var code = String(params.indicateurPec || 'PEC').toUpperCase();
+  var ind = (config.indicateurs || []).filter(function (i) { return i.id === code && i.type === 'RATIO'; })[0];
+  if (!ind) return null;
+  var cible = params.ciblePec === undefined ? 80 : Number(params.ciblePec);
+  var tolerance = params.tolerancePec === undefined ? 10 : Number(params.tolerancePec);
+  var taux = function (num, den) { return den > 0 ? Math.round(1000 * num / den) / 10 : null; };
+  var completer = function (l) {
+    l.valeur = taux(l.num, l.den);
+    l.ecart = l.valeur === null ? null : Math.round(10 * (l.valeur - cible)) / 10;
+    l.situation = situationPec(l.valeur, cible, tolerance);
+    return l;
+  };
+  var sommes = function (f) {   // [bénéficiaires, assurés] d'une fiche, ou null
+    var n = tdbSomme([f], ind.numerateur, questionsParId), d = tdbSomme([f], ind.denominateur, questionsParId);
+    return (n.nb && d.nb && d.somme > 0) ? [n.somme, d.somme] : null;
+  };
+
+  // Global (filtres appliqués)
+  var global = { num: 0, den: 0, nbFiches: 0 };
+  // Par service affiché : établissement + poste
+  var services = {};
+  fichesPeriode.forEach(function (f) {
+    var s = sommes(f);
+    if (!s) return;
+    global.num += s[0]; global.den += s[1]; global.nbFiches++;
+    var cle = f.etabCode + '|' + cleDuPoste(f);
+    if (!services[cle]) services[cle] = { cle: cle, etabCode: f.etabCode, etabNom: f.etabNom, nom: libelleService(f), num: 0, den: 0 };
+    services[cle].num += s[0]; services[cle].den += s[1];
+  });
+
+  // Réseau : toutes les fiches reçues (tous établissements) + les résumés des fiches hors périmètre,
+  // même période et même type de service / service, sans le filtre établissement
+  var parEtab = {};
+  var ajouter = function (etab, num, den) {
+    if (!parEtab[etab]) parEtab[etab] = { code: etab, num: 0, den: 0 };
+    parEtab[etab].num += num; parEtab[etab].den += den;
+  };
+  donnees.fiches.forEach(function (f) {
+    if (f.statut !== 'VALIDEE' || f.dateVisite < debut || f.dateVisite > aujourdhui || !serviceCorrespond(f, filtres.typeService)) return;
+    if (incoherencesDeLaFiche(f, config).some(function (x) { return x.niveau === 'BLOQUANT'; })) return;
+    var s = sommes(f);
+    if (s) ajouter(f.etabCode, s[0], s[1]);
+  });
+  (donnees.reseau || []).forEach(function (r) {   // [etab, 'URGENCES|URG_PED', date, bénéficiaires, assurés]
+    var morceaux = String(r[1]).split('|');
+    if (r[2] < debut || r[2] > aujourdhui || !serviceCorrespond({ typeServiceCode: morceaux[0], serviceCode: morceaux[1] || '' }, filtres.typeService)) return;
+    ajouter(r[0], Number(r[3]) || 0, Number(r[4]) || 0);
+  });
+  var reseau = { num: 0, den: 0 };
+  var classes = Object.keys(parEtab).map(function (c) {
+    reseau.num += parEtab[c].num; reseau.den += parEtab[c].den;
+    var e = completer(parEtab[c]);
+    var connu = config.etablissements.filter(function (x) { return x.code === c; })[0];
+    e.nom = connu ? connu.nom : c;
+    return e;
+  });
+  tdbRangs(classes);
+  var rangDe = {};
+  classes.forEach(function (e) { rangDe[e.code] = e; });
+
+  return {
+    code: ind.id, libelle: ind.libelle, cible: cible, tolerance: tolerance,
+    global: completer(global),
+    reseau: completer(reseau),
+    nbEtablissementsClasses: classes.length,
+    // Établissements affichés (filtre), avec leur rang dans le réseau
+    etablissements: etablissements.map(function (e) {
+      var r = rangDe[e.code];
+      return r ? { code: e.code, nom: e.nom, valeur: r.valeur, ecart: r.ecart, situation: r.situation, rang: r.rang, total: r.total, num: r.num, den: r.den }
+               : { code: e.code, nom: e.nom, valeur: null, ecart: null, situation: null, rang: null, total: classes.length };
+    }).sort(function (a, b) { return (a.rang || 9999) - (b.rang || 9999) || comparerTextes(a.nom, b.nom); }),
+    // Services affichés, classés entre eux
+    services: tdbRangs(Object.keys(services).map(function (c) { return completer(services[c]); }))
+  };
 }
 
 
@@ -653,9 +761,10 @@ function tdbNouvelleAlerte(regle, etablissement, typeService, date, agent, detai
  *     TOTAL : somme(numérateur)
  *     (les indicateurs ETAT sont traités dans « équipements »)
  * --------------------------------------------------------------------- */
-function tdbIndicateurs(indicateurs, fiches, questionsParId) {
+function tdbIndicateurs(indicateurs, fiches, questionsParId, codePec) {
   return indicateurs
-    .filter(function (i) { return i.type === 'RATIO' || i.type === 'TOTAL'; })
+    // Le taux de prise en charge effective a sa propre rubrique (6) : pas répété ici
+    .filter(function (i) { return (i.type === 'RATIO' || i.type === 'TOTAL') && i.id !== codePec; })
     .map(function (i) {
       var calcul = tdbValeurIndicateur(i, fiches, questionsParId);
       return { id: i.id, famille: i.famille, libelle: i.libelle, type: i.type,

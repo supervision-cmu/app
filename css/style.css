@@ -312,6 +312,14 @@ tr.ligne-total td { font-size: 0.8rem; color: var(--couleur-texte-doux); border-
 .badge.critique { color: var(--couleur-erreur); }
 .badge.importante { color: var(--couleur-attente); }
 .badge.conforme { color: var(--couleur-ok); border-color: transparent; padding: 2px 0; }
+/* Prise en charge effective (tableau de bord) : grand taux, situation, écart */
+.carte-pec h4 { margin: 14px 0 4px; }
+.ligne-pec { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.valeur-pec { font-size: 2rem; font-weight: 800; }
+.carte-pec .badge { white-space: nowrap; }
+.carte-pec td, .carte-pec th { padding-left: 4px; padding-right: 4px; }
+.sans-coupure { white-space: nowrap; }
+.carte-pec td .badge { border-color: transparent; padding: 2px 0; }   /* tableaux : sans cadre, plus étroit */
 .puce { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--couleur-bordure);
   background: var(--couleur-carte); color: var(--couleur-texte); font: inherit; font-size: 0.9rem; cursor: pointer; }
 .puce.active { border: 2px solid var(--couleur-principale); font-weight: 700; color: var(--couleur-principale); }

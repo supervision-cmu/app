@@ -35,7 +35,10 @@ var CONFIG_DEMO = {
     captureGps: false,
     recurrenceFenetre: 5,
     recurrenceSeuil: 3,
-    delaiResolutionJours: 7
+    delaiResolutionJours: 7,
+    ciblePec: 80,          // prise en charge effective : cible (%)
+    tolerancePec: 10,      // zone de tolérance sous la cible (points)
+    indicateurPec: 'PEC'
   },
   typesService: [
     { code: 'ACCUEIL', nom: 'Accueil', ordre: 1, description: 'Accueil et enregistrement des patients' },
@@ -140,6 +143,7 @@ var CONFIG_DEMO = {
     {"id": "I4", "famille": "Utilisation de la CMU", "libelle": "Hospitalisés CMU sans entente préalable", "type": "RATIO", "numerateur": ["H7"], "denominateur": ["H6"], "ordre": 4},
     {"id": "I5", "famille": "Utilisation de la CMU", "libelle": "Référés des urgences sans entente préalable", "type": "RATIO", "numerateur": ["U13"], "denominateur": ["U12", "U13"], "ordre": 5},
     {"id": "I6", "famille": "Utilisation de la CMU", "libelle": "Prescripteurs des urgences n'utilisant pas leur code CMU", "type": "RATIO", "numerateur": ["U2"], "denominateur": ["U1"], "ordre": 6},
+    {"id": "PEC", "famille": "Prise en charge effective", "libelle": "Taux de prise en charge effective des assurés CMU", "type": "RATIO", "numerateur": ["U6", "C6", "H8", "B5", "R5"], "denominateur": ["U5", "C3", "H6", "B5", "B6", "R5", "R6"], "ordre": 0},
     {"id": "T1", "famille": "Prestations CMU de la veille", "libelle": "Médicaments", "type": "TOTAL", "numerateur": ["U6", "C6", "H8"], "denominateur": [], "ordre": 7},
     {"id": "T2", "famille": "Prestations CMU de la veille", "libelle": "Laboratoire", "type": "TOTAL", "numerateur": ["U7", "C7", "H9"], "denominateur": [], "ordre": 8},
     {"id": "T3", "famille": "Prestations CMU de la veille", "libelle": "Radiologie", "type": "TOTAL", "numerateur": ["U8", "C8", "H10"], "denominateur": [], "ordre": 9},
@@ -168,7 +172,10 @@ var CONFIG_DEMO = {
   controles: [
     { regle: 'Q10 <= Q9', gauche: ['Q10'], operateur: '<=', droite: ['Q9'], nombre: null, message: '' },
     { regle: 'Q11 <= Q10', gauche: ['Q11'], operateur: '<=', droite: ['Q10'], nombre: null,
-      message: 'Les bénéficiaires CMU ne peuvent pas dépasser les assurés reçus.' }
+      message: 'Les bénéficiaires CMU ne peuvent pas dépasser les assurés reçus.' },
+    { regle: 'U6<=U5', gauche: ['U6'], operateur: '<=', droite: ['U5'], nombre: null, message: '' },
+    { regle: 'C6<=C3', gauche: ['C6'], operateur: '<=', droite: ['C3'], nombre: null, message: '' },
+    { regle: 'H8<=H6', gauche: ['H8'], operateur: '<=', droite: ['H6'], nombre: null, message: '' }
   ],
   alertes: [
     {"question": "Q7", "condition": "=NON", "niveau": "CRITIQUE", "message": "Lecteur FAMOCO en panne", "suivi": "ETAT"},
@@ -322,6 +329,12 @@ function rendreCoherent(reponses) {
   partDe('H7', 'H6', 0, 0.3);
   partDe('U2', 'U1', 0, 0.5);      // urgences
   partDe('U13', 'U12', 0, 0.6);
+  // Prise en charge effective : bénéficiaires parmi les assurés CMU reçus (entre 55 et 98 %)
+  partDe('U6', 'U5', 0.55, 0.98);
+  partDe('C6', 'C3', 0.55, 0.98);
+  partDe('H8', 'H6', 0.55, 0.98);
+  partDe('B6', 'B5', 0.02, 0.6);   // n'ayant bénéficié d'aucun acte
+  partDe('R6', 'R5', 0.02, 0.6);
 }
 
 /* ---------------------------------------------------------------------
@@ -480,7 +493,8 @@ function referentielDemo(action, d) {
 var PARAMETRES_DEMO = {
   NOM_APPLICATION: 'nomApplication', JOURS_HISTORIQUE: 'joursHistorique', MODIFICATION_APRES_ENVOI: 'modificationApresEnvoi',
   DELAI_MODIFICATION_JOURS: 'delaiModificationJours', CAPTURE_GPS: 'captureGps', RECURRENCE_FENETRE: 'recurrenceFenetre',
-  RECURRENCE_SEUIL: 'recurrenceSeuil', DELAI_RESOLUTION_JOURS: 'delaiResolutionJours'
+  RECURRENCE_SEUIL: 'recurrenceSeuil', DELAI_RESOLUTION_JOURS: 'delaiResolutionJours',
+  CIBLE_PEC: 'ciblePec', TOLERANCE_PEC: 'tolerancePec', INDICATEUR_PEC: 'indicateurPec'
 };
 
 /** Même analyse que analyserControle du serveur : '' si la règle est bonne, sinon la raison. */
