@@ -21,6 +21,7 @@
 */
 
 var synchroEnCours = false;
+var synchroARefaire = false;   // demandée pendant une synchronisation en cours : relancée dès qu'elle finit
 var delaiAvantNouvelEssai = 30;   // en secondes ; double à chaque échec
 var minuterieNouvelEssai = null;
 var TAILLE_PAQUET = 20;           // nombre de fiches envoyées par requête
@@ -31,7 +32,11 @@ var TAILLE_PAQUET = 20;           // nombre de fiches envoyées par requête
  */
 async function synchroniser(manuelle) {
   var session = lireLocal('session', null);
-  if (!session || synchroEnCours) return;
+  if (!session) return;
+  // Déjà en cours : on ne lance pas une 2e synchronisation en parallèle, mais on la note.
+  // Sans cela, ce qui venait d'être demandé (fiche validée, type de service choisi juste après la
+  // connexion...) attendait la synchronisation automatique suivante, jusqu'à 5 minutes plus tard.
+  if (synchroEnCours) { synchroARefaire = true; return; }
 
   // --- Mode démo : on fait semblant d'envoyer ---
   if (MODE_DEMO) {
@@ -167,6 +172,11 @@ async function synchroniser(manuelle) {
     synchroEnCours = false;
     afficherEtatSynchro();
     rafraichirEcranCourant();
+    // Une synchronisation a été demandée pendant celle-ci : on la lance maintenant (une seule fois)
+    if (synchroARefaire) {
+      synchroARefaire = false;
+      setTimeout(function () { synchroniser(false); }, 0);
+    }
   }
 }
 
